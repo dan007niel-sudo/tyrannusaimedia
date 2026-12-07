@@ -18,7 +18,21 @@ services:
       - key: SUPABASE_KEY
         sync: false  # Server-side Supabase key; never expose in frontend
       - key: PYTHON_VERSION
-        value: 3.11.11
+        value: 3.14.6
+      # TEAM_ACCESS_TOKEN (Zugangswort fuers Team) setzt Daniel direkt im
+      # Dashboard unter Environment. Bewusst NICHT hier als `sync: false`:
+      # neue sync:false-Schluessel in einem bestehenden Blueprint koennen den
+      # Auto-Sync haengen lassen. Ohne Wert stehen die KI-Routen offen.
+      # Statisches Frontend (tyrannusaimedia-app, unten) ruft diese API direkt auf.
+      - key: CORS_ALLOW_ORIGINS
+        value: https://tyrannusaimedia-app.onrender.com
+      # FRONTEND_URL (Umleitung alter Lesezeichen auf die statische Seite) wird
+      # erst gesetzt, wenn die statische Seite nachweislich laeuft — sonst
+      # leitet die alte Adresse ins Leere.
+      # ffmpeg nur fuer den abgeschalteten Server-Renderer (MOTION_ENABLED=0):
+      # nicht bei jedem Build ein ungeprueftes Tarball laden und ausfuehren.
+      - key: SKIP_FFMPEG_DOWNLOAD
+        value: "1"
       # Bewegtbild (Stufe „Ambient") — auf dem Free-Plan AUS.
       #
       # Gemessen am 01.08.2026: schon der kleinstmögliche Auftrag (480p, 3 s,
@@ -31,3 +45,51 @@ services:
         sync: false  # nur relevant, wenn MOTION_ENABLED wieder 1 ist
       - key: FFMPEG_SHA256
         sync: false  # prüft den heruntergeladenen ffmpeg-Tarball, wenn gesetzt
+
+  # Frontend als statische Seite (seit 07.12.2026). Liegt auf Renders CDN und
+  # schlaeft nie — die Oberflaeche oeffnet sofort, auch wenn die API auf dem
+  # Free-Plan gerade schlaeft (gemessen 48,5 s Kaltstart). Die App weckt die
+  # API beim Laden; der Kaltstart laeuft parallel zum Eintippen.
+  - type: web
+    name: tyrannusaimedia-app
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: false
+    envVars:
+      - key: VITE_API_BASE
+        value: https://tyrannusaimedia-ga98.onrender.com
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /fonts/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tyrannusaimedia-ga98.onrender.com https://*.supabase.co; form-action 'self' https://tyrannusaimedia-ga98.onrender.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"

@@ -1,13 +1,10 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useCallback, useEffect, useRef } from 'react';
 import { AppData, GenerationState, AspectRatio, Metaphor } from './types';
 import InputSection from './components/InputSection';
 import MetaphorSelection from './components/MetaphorSelection';
 import ImageWorkspace from './components/ImageWorkspace';
-import MotionWorkspace from './components/MotionWorkspace';
 import ErrorDisplay, { AppError } from './components/ErrorDisplay';
-import ProjectHistory from './components/ProjectHistory';
 import CreditStatusBanner from './components/CreditStatusBanner';
-import CreditAdmin from './components/CreditAdmin';
 import DraftControls, { DraftSaveState } from './components/DraftControls';
 import { StepTrack } from './components/StepRail';
 import { BackendStatus, useBackendStatus } from './services/backendStatus';
@@ -15,6 +12,14 @@ import { generateMetaphors, generateMultiFormatImages, extractAppError } from '.
 import { Clock, CreditCard, Eye, Film } from 'lucide-react';
 import { createDemoAppData, createDemoImages, DEMO_METAPHORS, isDemoMode } from './utils/demoMode';
 import { deleteDraft, DraftValidationError, loadDraft, saveDraft, SavedDraft } from './services/draftStorage';
+import AccessGate from './components/AccessGate';
+import { readTeamToken, writeTeamToken } from './services/teamAccess';
+
+// Selten gebrauchte Teile laden erst bei Bedarf: Bewegtbild (Renderer +
+// mp4-muxer), Historie und Reserveverwaltung. Das Startbundle bleibt schlank.
+const MotionWorkspace = lazy(() => import('./components/MotionWorkspace'));
+const ProjectHistory = lazy(() => import('./components/ProjectHistory'));
+const CreditAdmin = lazy(() => import('./components/CreditAdmin'));
 
 // ─── Schule von Tyrannus Logo ────────────────────────────────────────────────
 
@@ -40,7 +45,17 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
 const App: React.FC = () => {
   const demoMode = isDemoMode();
   // In der Vorschau wird nichts aufgerufen — also auch nichts geweckt.
-  const backendStatus = useBackendStatus(!demoMode);
+  const { status: backendStatus, teamAccessRequired } = useBackendStatus(!demoMode);
+  // Zugangstor: nur, wenn der Server ein Wort verlangt und noch keins vorliegt
+  // (oder er ein Wort abgelehnt hat).
+  const [hasTeamToken, setHasTeamToken] = useState(() => Boolean(readTeamToken()));
+  const [accessDenied, setAccessDenied] = useState(false);
+  const showAccessGate = !demoMode && !hasTeamToken && (teamAccessRequired === true || accessDenied);
+  const requireAccess = useCallback(() => {
+    writeTeamToken('');
+    setHasTeamToken(false);
+    setAccessDenied(true);
+  }, []);
   const [data, setData] = useState<AppData>(() => demoMode
     ? createDemoAppData()
     : {
@@ -178,6 +193,14 @@ const App: React.FC = () => {
   const handleError = (error: any) => {
     console.error('App error:', error);
     const structured = extractAppError(error);
+    if (structured.errorType === 'ACCESS_DENIED') {
+      requireAccess();
+      // Wort fehlt oder ist veraltet → zurueck zum Tor. Eingaben bleiben, da
+      // das Tor nur darueber liegt. Kein Auto-Retry: der Auftrag kostet Geld.
+      setAppError({ ...structured, message: 'Bitte gib das Zugangswort ein und starte den Vorgang dann erneut.' });
+      setState(prev => ({ ...prev, isGenerating: false, error: null }));
+      return;
+    }
     setAppError(structured);
     setState(prev => ({ ...prev, isGenerating: false, error: null }));
   };
@@ -371,6 +394,7 @@ const App: React.FC = () => {
             setData={setData}
             onBack={() => setState(s => ({ ...s, step: 'brainstorm' }))}
             isDemoMode={demoMode}
+            onAccessDenied={requireAccess}
           />
           {firstImage && (
             // Uebergabe an Schritt 4 — als Zeile im selben Raster wie der Rest,
@@ -400,11 +424,13 @@ const App: React.FC = () => {
     }
     if (state.step === 'motion') {
       return (
-        <MotionWorkspace
-          sourceImage={motionSource}
-          onBack={() => setState(s => ({ ...s, step: motionSource ? 'result' : 'input' }))}
-          isDemoMode={demoMode}
-        />
+        <Suspense fallback={<p className="t-rail py-20 text-black/55" role="status">Bewegtbild wird geladen …</p>}>
+          <MotionWorkspace
+            sourceImage={motionSource}
+            onBack={() => setState(s => ({ ...s, step: motionSource ? 'result' : 'input' }))}
+            isDemoMode={demoMode}
+          />
+        </Suspense>
       );
     }
 
@@ -418,7 +444,7 @@ const App: React.FC = () => {
 
       {/* Kopfzeile: Logo, Schrittfigur, Werkzeuge. Flach und ohne Unschaerfe —
           Blur ist fuer Ebenen, die etwas verdecken, nicht zur Dekoration. */}
-      <header className="sticky top-0 z-50 border-b border-svt-green/15 bg-svt-paper">
+      <header inert={showAccessGate || undefined} className="sticky top-0 z-50 border-b border-svt-green/15 bg-svt-paper">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 md:gap-6 md:px-10 md:py-4">
           <div className="flex-shrink-0">
             <TyrannusLogo />
@@ -507,7 +533,7 @@ const App: React.FC = () => {
       {!demoMode ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError} onSave={saveCurrentDraft} onRestore={restoreExistingDraft} onDiscard={discardExistingDraft} /> : null}
 
       {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-[1400px] flex-grow flex-col items-center px-4 py-12 md:px-10 md:py-20">
+      <main inert={showAccessGate || undefined} className="mx-auto flex w-full max-w-[1400px] flex-grow flex-col items-center px-4 py-12 md:px-10 md:py-20">
         {/* Structured Error Display */}
         {appError && (
           <ErrorDisplay
@@ -545,12 +571,22 @@ const App: React.FC = () => {
       </main>
 
       {/* Project History Panel */}
-      <ProjectHistory
-        isOpen={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        onLoadProject={handleLoadProject}
-      />
-      <CreditAdmin isOpen={creditAdminOpen} onClose={() => setCreditAdminOpen(false)} />
+      <Suspense fallback={null}>
+        {historyOpen ? (
+          <ProjectHistory
+            isOpen={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            onLoadProject={handleLoadProject}
+          />
+        ) : null}
+        {creditAdminOpen ? (
+          <CreditAdmin isOpen={creditAdminOpen} onClose={() => setCreditAdminOpen(false)} />
+        ) : null}
+      </Suspense>
+
+      {showAccessGate ? (
+        <AccessGate onUnlocked={() => { setHasTeamToken(true); clearError(); }} />
+      ) : null}
 
     </div>
   );

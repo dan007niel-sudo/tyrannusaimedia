@@ -1,3 +1,4 @@
+import { apiUrl } from './apiBase';
 export type CreditState = 'unconfigured' | 'unknown' | 'stale' | 'warning' | 'estimated' | 'depleted';
 
 export interface CreditStatus {
@@ -49,18 +50,18 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 export async function fetchCreditStatus(): Promise<CreditStatus> {
-  return readJson(await fetch('/api/credit-status', { cache: 'no-store' }));
+  return readJson(await fetch(apiUrl('/api/credit-status'), { cache: 'no-store' }));
 }
 
 export async function fetchCreditAdmin(token: string): Promise<{ status: CreditStatus; config: StoredCreditConfig | null }> {
-  return readJson(await fetch('/api/admin/credit-estimate', {
+  return readJson(await fetch(apiUrl('/api/admin/credit-estimate'), {
     cache: 'no-store',
     headers: { [HISTORY_HEADER]: token.trim() },
   }));
 }
 
 export async function updateCreditAdmin(token: string, input: CreditConfigInput): Promise<{ saved: true; status: CreditStatus }> {
-  const result = await readJson<{ saved: true; status: CreditStatus }>(await fetch('/api/admin/credit-estimate', {
+  const result = await readJson<{ saved: true; status: CreditStatus }>(await fetch(apiUrl('/api/admin/credit-estimate'), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', [HISTORY_HEADER]: token.trim() },
     body: JSON.stringify(input),

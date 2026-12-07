@@ -222,10 +222,10 @@ class BillingResilienceTests(unittest.TestCase):
         self.assertFalse(detail["retryable"])
 
     def test_partial_image_billing_failure_keeps_success_and_detail(self):
-        async def generate(_prompt, _size, ratio, _style, _reference):
+        async def generate(_prompt, _size, ratio, _style, _reference, _timing, _label):
             if ratio == "9:16":
                 raise Exception("402 prepayment credits are depleted")
-            return data_uri("image/png", b"successful-image")
+            return ("image/png", b"successful-image")
 
         with patch.object(server, "_generate_single_image", new=generate), \
              patch.object(server, "supabase_client", None), \
@@ -472,3 +472,142 @@ class ImageDownloadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeamAccessTests(unittest.TestCase):
+    """Zugangsschutz der kostenpflichtigen Routen (seit 07.12.2026 auf main)."""
+
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def test_open_while_token_unset_and_health_says_so(self):
+        with patch.object(server, "TEAM_ACCESS_TOKEN", ""):
+            self.assertEqual(self.client.get("/api/access/check").status_code, 200)
+            self.assertFalse(self.client.get("/api/health").json()["team_access_required"])
+
+    def test_paid_routes_reject_missing_and_wrong_word_without_model_call(self):
+        fake_client = MagicMock()
+        with patch.object(server, "TEAM_ACCESS_TOKEN", "richtig"), \
+             patch.object(server, "FAILED_ACCESS_DELAY_SECONDS", 0), \
+             patch.object(server, "client", fake_client):
+            for path, body in [
+                ("/api/brainstorm", {"verse": "v", "theme": "t"}),
+                ("/api/generate-images", {"metaphorPrompt": "p", "requests": [{"key": "feed", "ratio": "4:5"}]}),
+                ("/api/edit-image", {"imageBase64": data_uri("image/png", b"x"), "editInstruction": "e"}),
+            ]:
+                for headers in ({}, {"X-Team-Token": "falsch"}):
+                    response = self.client.post(path, json=body, headers=headers)
+                    self.assertEqual(response.status_code, 401, path)
+                    self.assertEqual(json.loads(response.json()["detail"])["errorType"], "ACCESS_DENIED")
+            self.assertTrue(self.client.get("/api/health").json()["team_access_required"])
+        fake_client.aio.models.generate_content.assert_not_called()
+
+    def test_access_check_accepts_correct_word(self):
+        with patch.object(server, "TEAM_ACCESS_TOKEN", "richtig"), \
+             patch.object(server, "FAILED_ACCESS_DELAY_SECONDS", 0):
+            ok = self.client.get("/api/access/check", headers={"X-Team-Token": "richtig"})
+            bad = self.client.get("/api/access/check", headers={"X-Team-Token": "falsch"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(bad.status_code, 401)
+
+
+class GenerationPayloadTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def test_stored_images_are_returned_as_url_not_base64(self):
+        async def generate(_prompt, _size, _ratio, _style, _reference, _timing, _label):
+            return ("image/png", b"png-bytes")
+
+        with patch.object(server, "_generate_single_image", new=generate), \
+             patch.object(server, "supabase_client", MagicMock()), \
+             patch.object(server, "upload_generated_image", return_value="https://x.supabase.co/storage/v1/object/public/generated-images/a.png"), \
+             patch.object(server, "client", MagicMock()):
+            response = self.client.post("/api/generate-images", json={
+                "metaphorPrompt": "visual",
+                "requests": [{"key": "feed", "ratio": "4:5"}],
+            })
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertIn("feed", body["images"])
+        self.assertIsNone(body["images"]["feed"])
+        self.assertTrue(body["storedUrls"]["feed"].endswith("/a.png"))
+        self.assertIn("upload_feed", response.headers["Server-Timing"])
+
+    def test_failed_upload_falls_back_to_data_uri(self):
+        async def generate(_prompt, _size, _ratio, _style, _reference, _timing, _label):
+            return ("image/png", b"png-bytes")
+
+        with patch.object(server, "_generate_single_image", new=generate), \
+             patch.object(server, "supabase_client", MagicMock()), \
+             patch.object(server, "upload_generated_image", side_effect=RuntimeError("down")), \
+             patch.object(server, "client", MagicMock()):
+            response = self.client.post("/api/generate-images", json={
+                "metaphorPrompt": "visual",
+                "requests": [{"key": "feed", "ratio": "4:5"}],
+            })
+
+        body = response.json()
+        self.assertTrue(body["images"]["feed"].startswith("data:image/png;base64,"))
+        self.assertEqual(body["storedUrls"], {})
+
+    def test_rejects_more_than_four_formats_and_unknown_ratio(self):
+        with patch.object(server, "client", MagicMock()):
+            too_many = self.client.post("/api/generate-images", json={
+                "metaphorPrompt": "p",
+                "requests": [{"key": f"k{i}", "ratio": "1:1"} for i in range(5)],
+            })
+            bad_ratio = self.client.post("/api/generate-images", json={
+                "metaphorPrompt": "p",
+                "requests": [{"key": "feed", "ratio": "2:3"}],
+            })
+        self.assertEqual(too_many.status_code, 422)
+        self.assertEqual(bad_ratio.status_code, 422)
+
+
+class HostingHeaderTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def test_security_headers_on_api(self):
+        response = self.client.get("/api/health")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
+
+    def test_frontend_redirect_keeps_api_reachable(self):
+        if not server.DIST_DIR.exists():
+            self.skipTest("dist/ fehlt (kein Frontend-Build)")
+        with patch.object(server, "FRONTEND_URL", "https://neu.example"):
+            page = self.client.get("/?demo=1", follow_redirects=False)
+            api = self.client.get("/api/health")
+        self.assertEqual(page.status_code, 302)
+        self.assertEqual(page.headers["location"], "https://neu.example/?demo=1")
+        self.assertEqual(api.status_code, 200)
+
+
+class TeamAccessHardeningTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def test_umlaut_word_does_not_crash(self):
+        with patch.object(server, "TEAM_ACCESS_TOKEN", "Glaube-über-alles"), \
+             patch.object(server, "FAILED_ACCESS_DELAY_SECONDS", 0):
+            wrong = self.client.get("/api/access/check", headers={"X-Team-Token": "falsch"})
+            missing = self.client.get("/api/access/check")
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(missing.status_code, 401)
+        self.assertTrue(server.tokens_match("Glaube-über-alles", "Glaube-über-alles"))
+
+    def test_history_token_with_umlaut_does_not_crash(self):
+        with patch.object(server, "HISTORY_ADMIN_TOKEN", "geheim-ä"):
+            response = self.client.get("/api/projects", headers={"X-History-Token": "x"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_unhandled_error_is_structured_json(self):
+        client = TestClient(server.app, raise_server_exceptions=False)
+        with patch.object(server, "get_credit_estimate", side_effect=RuntimeError("boom")):
+            response = client.get("/api/credit-status")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(json.loads(response.json()["detail"])["errorType"], "SERVER_ERROR")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")

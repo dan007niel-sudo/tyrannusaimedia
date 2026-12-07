@@ -9,7 +9,7 @@ Tyrannus AI Media — KI-gestütztes visuelles Studio für cineastische Bildgene
 | Schicht       | Technologie                                  |
 | ------------- | -------------------------------------------- |
 | Frontend      | React + TypeScript + Tailwind CSS (Vite)     |
-| Backend       | FastAPI (Python 3.11+), Gunicorn/Uvicorn     |
+| Backend       | FastAPI (Python 3.14, Render), Gunicorn/Uvicorn |
 | KI            | Google Gemini API (Text + Imagen)            |
 | Persistenz    | Supabase (Projekt-Historie, Storage)         |
 | Deployment    | Render Web Service                           |
@@ -51,7 +51,20 @@ dass ein Schluessel gesetzt ist, nicht dass das Modell existiert.
 
 ## Deploy-Workflow
 
-Render Web Service mit Auto-Deploy bei Push auf `main`. Build via `build.sh`, Start via Gunicorn + Uvicorn-Worker. Live unter `https://tyrannusaimedia-ga98.onrender.com`.
+Zwei Render-Dienste aus `render.yaml` (Blueprint), beide mit Auto-Deploy bei Push auf `main`:
+
+| Dienst | Typ | Adresse | Zweck |
+|---|---|---|---|
+| `tyrannusaimedia-app` | Static Site (CDN, schläft nie) | `https://tyrannusaimedia-app.onrender.com` | **Die Adresse fürs Team.** Frontend, gebaut mit `VITE_API_BASE` |
+| `tyrannusaimedia` | Web Service, Free | `https://tyrannusaimedia-ga98.onrender.com` | API (`/api/*`). Seitenaufrufe leitet sie per `FRONTEND_URL` aufs Frontend um |
+
+Warum getrennt (07.12.2026): Gemessen 48,5 s Kaltstart — und weil die Startseite vom schlafenden Python-Prozess kam, sah das Team so lange eine leere Seite. Jetzt öffnet die Oberfläche sofort, und `/api/health` beim Laden weckt die API, während das Team tippt. Nur wer direkt nach dem Öffnen eine KI-Aktion startet, wartet noch auf den Rest des Kaltstarts.
+
+Rollback: auf Render den vorherigen Deploy des jeweiligen Dienstes wiederherstellen; Code mit `git revert` + Push. Die alte Adresse liefert das Frontend weiterhin selbst aus, sobald `FRONTEND_URL` leer ist.
+
+Zugangsschutz: `TEAM_ACCESS_TOKEN` setzt **Daniel** im Render-Dashboard (Environment des Web Service, nicht in `render.yaml`). Mindestens 16 Zeichen, nur ASCII; jede Ablehnung kostet 1 s. Ohne Wert stehen die drei KI-Routen offen (bewusst fail open, damit die Auslieferung nicht von diesem Handgriff abhängt); `/api/health` → `team_access_required` zeigt den Zustand.
+
+Messpunkte: `/api/generate-images` und `/api/brainstorm` senden `Server-Timing` (Gemini je Format, Upload je Format, gesamt) und loggen `⏱`-Zeilen im Render-Log.
 
 > Die alte Adresse `tyrannusaimedia.onrender.com` gehört zum am 30.06.2026 wegen offener Rechnung gesperrten Workspace und ist tot. Free-Plan: **kein** 24/7-Uptime-Ping auf diesen Service — das frisst das 750-Stunden-Kontingent und führt zur erneuten Sperre. Cold Start (~30–60 s) ist bewusst akzeptiert.
 

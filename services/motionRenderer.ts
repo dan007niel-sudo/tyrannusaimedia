@@ -546,7 +546,19 @@ export async function loadImage(dataUri: string): Promise<HTMLImageElement> {
       'Das Bild konnte nicht gelesen werden. Es ist möglicherweise unvollständig — ' +
       'das passiert oft bei Bildern aus dem WhatsApp-Cache. Bitte besorg dir das Original.',
     ));
-    img.src = dataUri;
+    // Gespeicherte Bilder kommen als https-URL aus dem Supabase-Bucket. Ohne
+    // crossOrigin waere die Leinwand danach „verunreinigt“ und der Encoder
+    // duerfte keine Frames daraus lesen (SecurityError).
+    // Eigener Query-Parameter: eine frueher OHNE CORS geladene Kopie derselben
+    // URL im Browser-Cache wuerde sonst wiederverwendet und scheitern.
+    if (/^https?:/i.test(dataUri)) {
+      img.crossOrigin = 'anonymous';
+      const url = new URL(dataUri);
+      url.searchParams.set('cors', '1');
+      img.src = url.toString();
+    } else {
+      img.src = dataUri;
+    }
   });
 }
 

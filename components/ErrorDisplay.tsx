@@ -3,7 +3,7 @@ import { AlertTriangle, Ban, Clock, CreditCard, HelpCircle, Pencil, RefreshCw, S
 
 export interface AppError {
   message: string;
-  errorType: 'PERMISSION_DENIED' | 'BILLING_REQUIRED' | 'RATE_LIMITED' | 'TIMEOUT' | 'CONTENT_BLOCKED' | 'MODEL_UNAVAILABLE' | 'SERVER_ERROR' | 'NETWORK_ERROR' | 'UPLOAD_INVALID' | 'UPLOAD_TOO_LARGE' | 'UNKNOWN';
+  errorType: 'ACCESS_DENIED' | 'PERMISSION_DENIED' | 'BILLING_REQUIRED' | 'RATE_LIMITED' | 'TIMEOUT' | 'CONTENT_BLOCKED' | 'MODEL_UNAVAILABLE' | 'SERVER_ERROR' | 'NETWORK_ERROR' | 'UPLOAD_INVALID' | 'UPLOAD_TOO_LARGE' | 'UNKNOWN';
   retryable: boolean;
 }
 
@@ -33,6 +33,7 @@ type Tone = 'block' | 'hint';
  * meldet TypeScript die fehlende Zeile, statt still auf „Fehler" zu fallen.
  */
 const ERROR_CONFIG: Record<AppError['errorType'], { icon: React.ReactNode; title: string; tone: Tone }> = {
+  ACCESS_DENIED: { icon: <ShieldAlert size={14} />, title: 'Zugangswort nötig', tone: 'block' },
   PERMISSION_DENIED: { icon: <ShieldAlert size={14} />, title: 'Zugriff verweigert', tone: 'block' },
   BILLING_REQUIRED: { icon: <CreditCard size={14} />, title: 'KI-Guthaben aufgebraucht', tone: 'block' },
   RATE_LIMITED: { icon: <Clock size={14} />, title: 'Zu viele Anfragen', tone: 'hint' },

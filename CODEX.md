@@ -39,6 +39,22 @@ Wenn echte Subagents verfuegbar und vom Nutzer gewuenscht sind, werden diese Rol
 
 ## Lessons Learned
 
+- 2026-12-07
+  - Symptom: Das Social-Media-Team meldete, die App öffne langsam und die Bilderstellung dauere teils lange.
+  - Ursache: (1) Render Free schläft; gemessen 48,5 s bis zur Startseite. Die Startseite kam vom selben schlafenden Prozess, deshalb griff der Weck-Trick aus `backendStatus.ts` erst danach. (2) Jedes Bild ging zusätzlich als Base64 im JSON an den Browser (bei 4 Formaten in 2K ~34 MB), obwohl der Browser die Supabase-URL anzeigt. (3) Synchrone Supabase-Aufrufe (Upload, Kreditbuchung, Persistenz) liefen in `async`-Routen und blockierten den einzigen Worker für alle.
+  - Fix: Frontend als Render Static Site (`tyrannusaimedia-app`), API per CORS. Antwort nur noch mit URL, Base64 nur als Rückfall bei Upload-Fehler. Upload je Format direkt nach dem eigenen Bild per `asyncio.to_thread`; Abschlussbuchungen im Hintergrund; Metaphern und Bildreferenzen als ein Insert. `Server-Timing` je Phase.
+  - Praevention/Test: Bei „langsam“ zuerst messen, welche Ressource wartet (Kaltstart vs. Server vs. Übertragung). In `async def` nie einen synchronen Netzwerk-Client aufrufen; entweder `def`-Route (Threadpool) oder `asyncio.to_thread`. Tests: `GenerationPayloadTests`, `TeamAccessTests`.
+- 2026-12-07
+  - Symptom: Der fertige Zugangsschutz lag seit 11.09.2026 auf `feature/zugangsschutz` und kam nie live; die drei KI-Routen standen offen.
+  - Ursache: Fail-closed-Wächter + „Wort muss vorher in Render stehen“ machten den Merge von einem Handgriff abhängig, der nie stattfand. Der Zweig enthielt außerdem WIP aus Phase 0, der Rebase blieb liegen.
+  - Fix: Schutz neu auf `main` portiert, fail open bis `TEAM_ACCESS_TOKEN` gesetzt ist, `team_access_required` in `/api/health`, Tor als Ebene über der App (Eingaben bleiben erhalten).
+  - Praevention/Test: Sicherheitsfixes so bauen, dass sie ohne Vorleistung auslieferbar sind, und die Vorleistung danach sichtbar machen (Health-Flag, Log-Warnung). Ein Schutz, der nie live geht, schützt nicht.
+- 2026-12-07
+  - Symptom: „Dieses Bild in Bewegung bringen“ mit einem gespeicherten (https-)Bild hätte die Leinwand verunreinigt; der Encoder darf daraus keine Frames lesen.
+  - Ursache: `loadImage()` setzte kein `crossOrigin`; seit die Ergebnisansicht Supabase-URLs statt Data-URIs zeigt, ist die Quelle fremder Ursprung.
+  - Fix: `img.crossOrigin = 'anonymous'` für http(s)-Quellen.
+  - Praevention/Test: Jede Bildquelle, die in Canvas/WebCodecs landet, mit einer echten Bucket-URL prüfen, nicht nur mit Data-URIs.
+
 - 2026-10-07
   - Symptom: Ein aufgebrauchtes Prepaid-Guthaben erschien als „Zu viele Anfragen"; bei einem 402 in nur einem Bildformat blieb der konkrete Grund sogar hinter den erfolgreichen Tabs verborgen.
   - Ursache: Die Fehlerklassifikation prüfte `RESOURCE_EXHAUSTED` vor dem Zahlungsstatus, die All-failed-Priorität kannte Billing nicht und die Teilfehler-UI nannte nur die Formatnamen.

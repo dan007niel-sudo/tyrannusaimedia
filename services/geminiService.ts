@@ -12,6 +12,8 @@
 import { Metaphor, ImageSize, GeneratedImages, AspectRatio, MotionJob, MotionSettings } from "../types";
 import { AppError } from "../components/ErrorDisplay";
 import { announceCreditStatusChanged } from "./creditService";
+import { apiUrl } from "./apiBase";
+import { teamAuthHeaders, TEAM_TOKEN_HEADER } from "./teamAccess";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -81,7 +83,8 @@ async function handleResponse(response: Response): Promise<any> {
 
 function mapHttpToErrorType(status: number): AppError['errorType'] {
   switch (status) {
-    case 403: case 401: return 'PERMISSION_DENIED';
+    case 401: return 'ACCESS_DENIED';
+    case 403: return 'PERMISSION_DENIED';
     case 402: return 'BILLING_REQUIRED';
     case 422: return 'CONTENT_BLOCKED';
     case 413: return 'UPLOAD_TOO_LARGE';
@@ -163,9 +166,9 @@ export const generateMetaphors = async (
   referenceImage: string | null = null
 ): Promise<{ metaphors: Metaphor[]; projectId: string | null }> => {
   try {
-    const response = await fetchWithTimeout("/api/brainstorm", {
+    const response = await fetchWithTimeout(apiUrl("/api/brainstorm"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...teamAuthHeaders() },
       body: JSON.stringify({ verse, theme, userVision, styleMode, referenceImage }),
     }, BRAINSTORM_TIMEOUT_MS);
     const data = await handleResponse(response);
@@ -187,9 +190,9 @@ export const generateMultiFormatImages = async (
   metaphorId: string | null = null,
 ): Promise<{ images: GeneratedImages; storedUrls: Record<string, string>; errors: Record<string, AppError> }> => {
   try {
-    const response = await fetchWithTimeout("/api/generate-images", {
+    const response = await fetchWithTimeout(apiUrl("/api/generate-images"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...teamAuthHeaders() },
       body: JSON.stringify({ metaphorPrompt, imageSize: size, requests, styleMode, referenceImage, projectId, metaphorId }),
     }, IMAGE_GEN_TIMEOUT_MS);
     const data = await handleResponse(response);
@@ -206,9 +209,9 @@ export const editImage = async (
   editInstruction: string
 ): Promise<string> => {
   try {
-    const response = await fetchWithTimeout("/api/edit-image", {
+    const response = await fetchWithTimeout(apiUrl("/api/edit-image"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...teamAuthHeaders() },
       body: JSON.stringify({ imageBase64: currentImageBase64, editInstruction }),
     }, EDIT_TIMEOUT_MS);
     const data = await handleResponse(response);
@@ -253,21 +256,21 @@ export interface ProjectDetail {
 }
 
 export const fetchProjects = async (historyToken: string): Promise<ProjectSummary[]> => {
-  const response = await fetchWithTimeout("/api/projects", {
+  const response = await fetchWithTimeout(apiUrl("/api/projects"), {
     headers: buildHistoryHeaders(historyToken),
   }, 10_000);
   return handleResponse(response);
 };
 
 export const fetchProject = async (projectId: string, historyToken: string): Promise<ProjectDetail> => {
-  const response = await fetchWithTimeout(`/api/projects/${projectId}`, {
+  const response = await fetchWithTimeout(apiUrl(`/api/projects/${projectId}`), {
     headers: buildHistoryHeaders(historyToken),
   }, 10_000);
   return handleResponse(response);
 };
 
 export const deleteProject = async (projectId: string, historyToken: string): Promise<void> => {
-  const response = await fetchWithTimeout(`/api/projects/${projectId}`, {
+  const response = await fetchWithTimeout(apiUrl(`/api/projects/${projectId}`), {
     method: "DELETE",
     headers: buildHistoryHeaders(historyToken),
   }, 10_000);
@@ -280,7 +283,7 @@ export const saveImageReferences = async (
   metaphorId?: string | null,
   aspectRatios: Record<string, string> = {},
 ): Promise<void> => {
-  await fetchWithTimeout("/api/save-images", {
+  await fetchWithTimeout(apiUrl("/api/save-images"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ projectId, metaphorId, images, aspectRatios }),
@@ -314,7 +317,7 @@ export const createMotionJob = async (
   // statt sich auf die Oberflaeche zu verlassen.
   if (isDemoMode) headers["X-Demo-Mode"] = "1";
 
-  const response = await fetchWithTimeout("/api/motion/jobs", {
+  const response = await fetchWithTimeout(apiUrl("/api/motion/jobs"), {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -330,7 +333,7 @@ export const createMotionJob = async (
 
 export const fetchMotionJob = async (jobId: string): Promise<MotionJob> => {
   const response = await fetchWithTimeout(
-    `/api/motion/jobs/${jobId}`, {}, MOTION_POLL_TIMEOUT_MS,
+    apiUrl(`/api/motion/jobs/${jobId}`), {}, MOTION_POLL_TIMEOUT_MS,
   );
   return handleResponse(response);
 };
@@ -384,4 +387,22 @@ export const waitForMotionJob = async (
       );
     }
   }
+};
+
+// ─── Zugang ──────────────────────────────────────────────────────────────────
+
+/**
+ * Prueft ein Zugangswort, ohne einen kostenpflichtigen Auftrag auszuloesen.
+ *
+ * `true` bei 200, `false` bei 401. Alles andere (Netzfehler, Kaltstart-Timeout)
+ * wirft — das ist kein falsches Wort und darf nicht so angezeigt werden.
+ */
+export const checkTeamAccess = async (token: string): Promise<boolean> => {
+  const response = await fetchWithTimeout(apiUrl("/api/access/check"), {
+    headers: token.trim() ? { [TEAM_TOKEN_HEADER]: token.trim() } : {},
+  }, 90_000);
+
+  if (response.status === 401) return false;
+  await handleResponse(response);
+  return true;
 };

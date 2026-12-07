@@ -57,9 +57,20 @@
   --rail: 132px;
 }
 
+/* Montserrat (700–900) und Bebas Neue liegen seit 07.12.2026 lokal statt bei
+   Google Fonts: kein Fremdabruf (DSGVO), kein Render-Blocker. Herkunft und
+   Unterschnitt: public/fonts/README.md. */
 @font-face {
-  font-family: 'Creato Display';
-  src: url('/fonts/CreatoDisplay-Regular.woff') format('woff');
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-700-900.woff2') format('woff2');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('/fonts/BebasNeue-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -67,7 +78,15 @@
 
 @font-face {
   font-family: 'Creato Display';
-  src: url('/fonts/CreatoDisplay-Medium.woff') format('woff');
+  src: url('/fonts/CreatoDisplay-Regular.woff2') format('woff2'), url('/fonts/CreatoDisplay-Regular.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Creato Display';
+  src: url('/fonts/CreatoDisplay-Medium.woff2') format('woff2'), url('/fonts/CreatoDisplay-Medium.woff') format('woff');
   font-weight: 500;
   font-style: normal;
   font-display: swap;

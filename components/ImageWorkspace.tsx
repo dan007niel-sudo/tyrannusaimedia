@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiUrl } from '../services/apiBase';
 import { AppData } from '../types';
 import { AlertCircle, ChevronLeft, Download, Layout, Monitor, Smartphone, Square } from 'lucide-react';
 import { editImage, extractAppError } from '../services/geminiService';
@@ -9,6 +10,8 @@ interface ImageWorkspaceProps {
   setData: React.Dispatch<React.SetStateAction<AppData>>;
   onBack: () => void;
   isDemoMode?: boolean;
+  /** Zugangswort fehlt/veraltet → App zeigt das Zugangstor. */
+  onAccessDenied?: () => void;
 }
 
 function dataUriToBlob(dataUri: string): Blob {
@@ -47,7 +50,7 @@ const RailLabel: React.FC<{ index: number; children: React.ReactNode }> = ({ ind
   </p>
 );
 
-const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, isDemoMode = false }) => {
+const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, isDemoMode = false, onAccessDenied }) => {
   // Determine initial view based on what's available
   const availableKeys = Object.keys(data.generatedImages).filter(k => data.generatedImages[k] !== null);
   const [activeKey, setActiveKey] = useState<string>(availableKeys[0] || 'feed');
@@ -85,7 +88,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
   };
 
   const currentDownloadHref = currentImage?.startsWith('https://')
-    ? `/api/download-image?${new URLSearchParams({
+    ? `${apiUrl('/api/download-image')}?${new URLSearchParams({
         url: currentImage,
         filename: getDownloadFilename(),
       }).toString()}`
@@ -157,7 +160,9 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
       }));
       setDownloadError(null);
     } catch (err) {
-      setEditError(extractAppError(err));
+      const structured = extractAppError(err);
+      if (structured.errorType === 'ACCESS_DENIED') onAccessDenied?.();
+      setEditError(structured);
     } finally {
       setIsEditing(false);
     }
@@ -379,7 +384,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
               </a>
             ) : currentImage.startsWith('data:') && !isDemoMode ? (
               <form
-                action={`/api/download-embedded-image?${new URLSearchParams({
+                action={`${apiUrl('/api/download-embedded-image')}?${new URLSearchParams({
                   filename: getDownloadFilename(),
                 }).toString()}`}
                 method="post"

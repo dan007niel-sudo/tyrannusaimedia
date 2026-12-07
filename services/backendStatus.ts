@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from './apiBase';
 
 export type BackendStatus = 'waking' | 'ready' | 'offline';
 
@@ -19,8 +20,15 @@ export type BackendStatus = 'waking' | 'ready' | 'offline';
  * `ready` verlangt zusaetzlich `api_configured`: Ein Server, der antwortet,
  * aber keinen Schluessel hat, kann nichts erzeugen — das ist nicht „bereit".
  */
-export function useBackendStatus(enabled: boolean): BackendStatus {
+export interface BackendInfo {
+  status: BackendStatus;
+  /** Verlangt der Server ein Zugangswort? `null`, solange er noch nicht geantwortet hat. */
+  teamAccessRequired: boolean | null;
+}
+
+export function useBackendStatus(enabled: boolean): BackendInfo {
   const [status, setStatus] = useState<BackendStatus>(enabled ? 'waking' : 'ready');
+  const [teamAccessRequired, setTeamAccessRequired] = useState<boolean | null>(enabled ? null : false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -30,10 +38,12 @@ export function useBackendStatus(enabled: boolean): BackendStatus {
     // Aufwachen nicht als „offline" missverstanden wird.
     const timer = window.setTimeout(() => controller.abort(), 90_000);
 
-    fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
+    fetch(apiUrl('/api/health'), { signal: controller.signal, cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((body: { api_configured?: boolean }) => {
-        if (alive) setStatus(body.api_configured ? 'ready' : 'offline');
+      .then((body: { api_configured?: boolean; team_access_required?: boolean }) => {
+        if (!alive) return;
+        setStatus(body.api_configured ? 'ready' : 'offline');
+        setTeamAccessRequired(Boolean(body.team_access_required));
       })
       .catch(() => {
         if (alive) setStatus('offline');
@@ -47,5 +57,5 @@ export function useBackendStatus(enabled: boolean): BackendStatus {
     };
   }, [enabled]);
 
-  return status;
+  return { status, teamAccessRequired };
 }

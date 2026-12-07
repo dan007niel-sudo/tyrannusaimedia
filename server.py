@@ -24,8 +24,9 @@ from urllib.parse import urlparse
 from urllib.request import Request as URLRequest, urlopen
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from google import genai
@@ -186,6 +187,31 @@ if not GEMINI_API_KEY:
 
 if not HISTORY_ADMIN_TOKEN:
     print("⚠️  WARNING: HISTORY_ADMIN_TOKEN not set. Project history endpoints are locked.")
+
+# Gemeinsames Zugangswort fuer das Social-Media-Team. Schuetzt die drei Routen,
+# die Geld kosten. Kein Konto-System: ein Wort fuers Team, keine
+# personenbezogenen Daten.
+#
+# Bewusst FAIL OPEN, solange das Wort nicht gesetzt ist (Entscheidung
+# 07.12.2026): Der Schutz wird ausgeliefert, BEVOR das Wort in Render steht —
+# das Setzen ist Daniels Handgriff. Fail closed haette die App fuer das Team
+# bis dahin komplett gesperrt. Sobald TEAM_ACCESS_TOKEN gesetzt ist, greift
+# der Schutz ohne neuen Deploy; /api/health meldet den Zustand ehrlich.
+TEAM_ACCESS_TOKEN = os.environ.get("TEAM_ACCESS_TOKEN", "")
+if not TEAM_ACCESS_TOKEN:
+    print("⚠️  WARNING: TEAM_ACCESS_TOKEN not set. Paid generation endpoints are OPEN.")
+
+# Das Frontend liegt seit 07.12.2026 als statische Seite auf einem CDN (kein
+# Kaltstart). Es ruft diese API direkt auf, daher CORS. Kommagetrennte,
+# exakte Origins — kein Wildcard.
+CORS_ALLOW_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",")
+    if origin.strip()
+]
+# Ist FRONTEND_URL gesetzt, leitet der Dienst Seitenaufrufe (nicht /api) dorthin
+# um. So landen alte Lesezeichen auf der schnellen Adresse.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
@@ -413,15 +439,19 @@ class BrainstormRequest(BaseModel):
     referenceImage: str | None = None  # data:image/...;base64,...
 
 
+ALLOWED_GENERATION_RATIOS = {"1:1", "3:4", "4:3", "4:5", "9:16", "16:9"}
+MAX_FORMATS_PER_REQUEST = 4
+
+
 class FormatRequest(BaseModel):
-    key: str
-    ratio: str
+    key: str = Field(min_length=1, max_length=32)
+    ratio: Literal["1:1", "3:4", "4:3", "4:5", "9:16", "16:9"]
 
 
 class GenerateImagesRequest(BaseModel):
     metaphorPrompt: str
     imageSize: Literal["1K", "2K", "4K"] = "1K"
-    requests: list[FormatRequest]
+    requests: list[FormatRequest] = Field(max_length=MAX_FORMATS_PER_REQUEST)
     styleMode: str = "classic"
     referenceImage: str | None = None
     projectId: str | None = None
@@ -596,7 +626,7 @@ def ensure_history_admin(x_history_token: str | None = Header(default=None, alia
             })
         )
 
-    if not x_history_token or not secrets.compare_digest(x_history_token, HISTORY_ADMIN_TOKEN):
+    if not x_history_token or not tokens_match(x_history_token, HISTORY_ADMIN_TOKEN):
         raise HTTPException(
             status_code=401,
             detail=json.dumps({
@@ -605,6 +635,69 @@ def ensure_history_admin(x_history_token: str | None = Header(default=None, alia
                 "retryable": False,
             })
         )
+
+
+def tokens_match(given: str, expected: str) -> bool:
+    """Konstante Laufzeit auch bei Umlauten.
+
+    `secrets.compare_digest(str, str)` wirft bei Nicht-ASCII einen TypeError —
+    ein Zugangswort mit „ü“ haette jede Anfrage mit 500 beantwortet (Review
+    07.12.2026). Header kommen als Latin-1 an; als UTF-8-Bytes verglichen
+    passen sie dann nur nicht, statt abzustuerzen.
+    """
+    return secrets.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
+
+
+# Bremst das Durchprobieren kurzer Woerter: jede Ablehnung kostet eine Sekunde.
+FAILED_ACCESS_DELAY_SECONDS = 1.0
+
+
+async def ensure_team_access(x_team_token: str | None = Header(default=None, alias="X-Team-Token")) -> None:
+    """Schuetzt die kostenpflichtigen Routen (Brainstorm, Bildgenerierung, Bearbeitung).
+
+    Ohne gesetztes TEAM_ACCESS_TOKEN offen (siehe Konfiguration oben). Mit
+    gesetztem Wort: `secrets.compare_digest` statt `==`.
+    """
+    if not TEAM_ACCESS_TOKEN:
+        return
+    if not x_team_token or not tokens_match(x_team_token, TEAM_ACCESS_TOKEN):
+        await asyncio.sleep(FAILED_ACCESS_DELAY_SECONDS)
+        raise HTTPException(
+            status_code=401,
+            detail=json.dumps({
+                # EIGENER Typ, nicht PERMISSION_DENIED: den sendet
+                # `classify_gemini_error` auch bei ungueltigem Gemini-Key. Wuerde
+                # die Oberflaeche daran das Zugangstor ausloesen, sperrte ein
+                # Server-Problem das ganze Team aus.
+                "message": "Zugangswort fehlt oder stimmt nicht.",
+                "errorType": "ACCESS_DENIED",
+                "retryable": False,
+            })
+        )
+
+
+class ServerTiming:
+    """Sammelt Phasenzeiten fuer den `Server-Timing`-Header und das Log.
+
+    Grund: Am 07.12.2026 war die Dauer der Bilderstellung nur schaetzbar.
+    Mit dem Header zeigt jeder Browser (DevTools → Network → Timing) und das
+    Render-Log, welche Phase wie lange dauert.
+    """
+
+    def __init__(self) -> None:
+        self.started = time.perf_counter()
+        self.entries: list[tuple[str, float]] = []
+
+    def add(self, name: str, seconds: float) -> None:
+        self.entries.append((SAFE_TIMING_NAME.sub("_", name)[:40], seconds))
+
+    def header(self) -> str:
+        parts = [f"{name};dur={seconds * 1000:.0f}" for name, seconds in self.entries]
+        parts.append(f"total;dur={(time.perf_counter() - self.started) * 1000:.0f}")
+        return ", ".join(parts)
+
+
+SAFE_TIMING_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
 
 def build_reference_part(data_uri: str) -> types.Part:
@@ -619,11 +712,120 @@ def build_reference_part(data_uri: str) -> types.Part:
 
 app = FastAPI(title="Tyrannus AI Media API")
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+@app.middleware("http")
+async def add_security_and_cache_headers(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        # Unbehandelte Fehler als strukturiertes JSON INNERHALB der CORS-Schicht
+        # beantworten. Sonst fehlt der CORS-Header, und der Browser meldet nur
+        # einen Netzwerkfehler statt des echten Serverfehlers.
+        print(f"⚠️  Unhandled error on {request.url.path}: {exc}")
+        traceback.print_exc()
+        response = JSONResponse(status_code=500, content={"detail": json.dumps({
+            "message": "Ein unerwarteter Serverfehler ist aufgetreten.",
+            "errorType": "SERVER_ERROR",
+            "retryable": True,
+        })})
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    path = request.url.path
+    # Dateinamen unter /assets tragen einen Inhalts-Hash → unveraenderlich.
+    if path.startswith("/assets/") or path.startswith("/fonts/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/brand/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    if CORS_ALLOW_ORIGINS:
+        response.headers.setdefault("Timing-Allow-Origin", ", ".join(CORS_ALLOW_ORIGINS))
+    return response
+
+
+# Zuletzt registriert = aeusserste Schicht: auch 500er tragen CORS-Header.
+if CORS_ALLOW_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ALLOW_ORIGINS,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-Team-Token", "X-History-Token", "X-Demo-Mode"],
+        expose_headers=["Server-Timing"],
+        max_age=86400,
+    )
+
+
+# ─── Hintergrund-Buchungen ────────────────────────────────────────────────────
+#
+# Abschluss-Buchungen (Kredit abrechnen, Provider-Zustand) muessen die Antwort
+# an das Team nicht aufhalten. Sie laufen in einem Worker-Thread; die Referenz
+# wird gehalten, damit der Task nicht vorzeitig eingesammelt wird.
+
+_background_tasks: set[asyncio.Task] = set()
+
+
+def schedule_background(func, *args) -> None:
+    task = asyncio.get_running_loop().create_task(asyncio.to_thread(func, *args))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+def persist_brainstorm(req: "BrainstormRequest", metaphors_data: list) -> tuple[list, str | None]:
+    """Projekt + Metaphern speichern. Gibt die Metaphern mit DB-IDs zurueck.
+
+    Die Metaphern gehen in EINEM Insert (frueher drei Roundtrips). IDs werden
+    nur ersetzt, wenn das Insert vollstaendig zurueckkommt — sonst keine
+    projectId, damit nachgelagertes Bildspeichern nichts falsch zuordnet
+    (Lesson 2026-05-12).
+    """
+    try:
+        project_result = supabase_client.table("projects").insert({
+            "verse": req.verse,
+            "theme": req.theme,
+            "user_vision": req.userVision,
+            "style_mode": req.styleMode,
+        }).execute()
+        project_id = project_result.data[0]["id"] if project_result.data else None
+        if not project_id:
+            return metaphors_data, None
+
+        rows = [{
+            "project_id": project_id,
+            "title": m.get("title", ""),
+            "description": m.get("description", ""),
+            "visual_prompt": m.get("visualPrompt", ""),
+        } for m in metaphors_data]
+        metaphor_result = supabase_client.table("metaphors").insert(rows).execute()
+        saved_rows = metaphor_result.data or []
+        if len(saved_rows) != len(metaphors_data) or not all(r.get("id") for r in saved_rows):
+            raise RuntimeError("Metaphor insert did not return a database id for every row.")
+        # Reihenfolge der Rueckgabe ist bei PostgREST nicht zugesichert: Paar
+        # fuer Paar pruefen, sonst keine projectId (Lesson 2026-05-12).
+        for m, row in zip(metaphors_data, saved_rows):
+            if row.get("visual_prompt", "") != m.get("visualPrompt", "") or row.get("title", "") != m.get("title", ""):
+                raise RuntimeError("Metaphor insert returned rows in an unexpected order.")
+        saved_metaphors = []
+        for m, row in zip(metaphors_data, saved_rows):
+            saved = dict(m)
+            saved["id"] = row["id"]
+            saved_metaphors.append(saved)
+        print(f"✅ Project {project_id} saved with {len(saved_metaphors)} metaphors.")
+        return saved_metaphors, project_id
+    except Exception as e:
+        print(f"⚠️  Supabase save failed (non-blocking): {e}")
+        return metaphors_data, None
+
 
 # ─── API Endpoints ────────────────────────────────────────────────────────────
 
 @app.post("/api/brainstorm")
-async def api_brainstorm(req: BrainstormRequest):
+async def api_brainstorm(req: BrainstormRequest, _: None = Depends(ensure_team_access)):
     """Generate 3 visual metaphor concepts for a bible verse + theme."""
     ensure_client()
 
@@ -681,10 +883,12 @@ async def api_brainstorm(req: BrainstormRequest):
     parts.append(types.Part(text=prompt))
 
     call_started_at = datetime.now(timezone.utc).isoformat()
+    timing = ServerTiming()
     try:
-        reservation_id = reserve_credit_usage("brainstorm")
+        reservation_id = await asyncio.to_thread(reserve_credit_usage, "brainstorm")
         provider_outcome = "uncertain"
         try:
+            model_started = time.perf_counter()
             response = await client.aio.models.generate_content(
                 model=TEXT_MODEL,
                 contents=types.Content(parts=parts),
@@ -706,14 +910,15 @@ async def api_brainstorm(req: BrainstormRequest):
                     },
                 ),
             )
+            timing.add("gemini", time.perf_counter() - model_started)
             provider_outcome = "succeeded"
-            mark_credit_provider_result(True, call_started_at)
+            schedule_background(mark_credit_provider_result, True, call_started_at)
         except Exception as provider_error:
             if is_billing_error(provider_error):
                 provider_outcome = "failed"
             raise
         finally:
-            finish_credit_usage(reservation_id, provider_outcome)
+            schedule_background(finish_credit_usage, reservation_id, provider_outcome)
 
         text = response.text
         if not text:
@@ -721,47 +926,27 @@ async def api_brainstorm(req: BrainstormRequest):
         
         metaphors_data = json.loads(text)
 
-        # Persist to Supabase if available
+        # Persist to Supabase if available (in a worker thread: the Supabase
+        # client is synchronous and would otherwise block every other request).
         project_id = None
         if supabase_client:
-            try:
-                # Create project
-                project_result = supabase_client.table("projects").insert({
-                    "verse": req.verse,
-                    "theme": req.theme,
-                    "user_vision": req.userVision,
-                    "style_mode": req.styleMode,
-                }).execute()
-                project_id = project_result.data[0]["id"] if project_result.data else None
+            persist_started = time.perf_counter()
+            metaphors_data, project_id = await asyncio.to_thread(
+                persist_brainstorm, req, metaphors_data,
+            )
+            timing.add("persist", time.perf_counter() - persist_started)
 
-                # Save metaphors and return the persisted DB ids to the client.
-                if project_id:
-                    saved_metaphors = []
-                    for m in metaphors_data:
-                        metaphor_result = supabase_client.table("metaphors").insert({
-                            "project_id": project_id,
-                            "title": m.get("title", ""),
-                            "description": m.get("description", ""),
-                            "visual_prompt": m.get("visualPrompt", ""),
-                        }).execute()
-                        if not metaphor_result.data or not metaphor_result.data[0].get("id"):
-                            raise RuntimeError("Metaphor insert did not return a database id.")
-                        saved = dict(m)
-                        saved["id"] = metaphor_result.data[0]["id"]
-                        saved_metaphors.append(saved)
-                    metaphors_data = saved_metaphors
-                    print(f"✅ Project {project_id} saved with {len(metaphors_data)} metaphors.")
-            except Exception as e:
-                print(f"⚠️  Supabase save failed (non-blocking): {e}")
-                project_id = None
-
-        return JSONResponse(content={"metaphors": metaphors_data, "projectId": project_id})
+        print(f"⏱  brainstorm {timing.header()}")
+        return JSONResponse(
+            content={"metaphors": metaphors_data, "projectId": project_id},
+            headers={"Server-Timing": timing.header()},
+        )
 
     except HTTPException:
         raise
     except Exception as e:
         if is_billing_error(e):
-            mark_credit_provider_result(False, call_started_at)
+            schedule_background(mark_credit_provider_result, False, call_started_at)
         print(f"⚠️  Brainstorm error: {e}")
         traceback.print_exc()
         raise classify_gemini_error(e)
@@ -772,21 +957,23 @@ async def _generate_single_image(
     size: Literal["1K", "2K", "4K"],
     aspect_ratio: str,
     style_mode: str,
-    reference_image: str | None,
-) -> str:
-    """Generate a single image and return as data URI. Includes timeout and safety checks."""
+    reference_part: types.Part | None,
+    timing: ServerTiming,
+    label: str,
+) -> tuple[str, bytes]:
+    """Generate one image and return (mime_type, raw_bytes). Includes timeout and safety checks."""
     style_suffix = PHOTOREALISM_SUFFIX if style_mode == "classic" else MODERN_STYLE_SUFFIX
     full_prompt = f"{prompt}\n\n{style_suffix}"
 
     parts = []
-    if reference_image:
-        parts.append(build_reference_part(reference_image))
+    if reference_part is not None:
+        parts.append(reference_part)
     parts.append(types.Part(text=full_prompt))
 
-    # Wrap in timeout to prevent hanging requests
     call_started_at = datetime.now(timezone.utc).isoformat()
-    reservation_id = reserve_credit_usage("image", size)
+    reservation_id = await asyncio.to_thread(reserve_credit_usage, "image", size)
     provider_outcome = "uncertain"
+    model_started = time.perf_counter()
     try:
         response = await asyncio.wait_for(
             client.aio.models.generate_content(
@@ -803,16 +990,17 @@ async def _generate_single_image(
             timeout=IMAGE_GEN_TIMEOUT_SECONDS,
         )
         provider_outcome = "succeeded"
-        mark_credit_provider_result(True, call_started_at)
+        schedule_background(mark_credit_provider_result, True, call_started_at)
     except asyncio.TimeoutError:
         raise Exception(f"TIMEOUT: Bildgenerierung für {aspect_ratio} hat nach {IMAGE_GEN_TIMEOUT_SECONDS}s nicht geantwortet.")
     except Exception as exc:
         if is_billing_error(exc):
             provider_outcome = "failed"
-            mark_credit_provider_result(False, call_started_at)
+            schedule_background(mark_credit_provider_result, False, call_started_at)
         raise
     finally:
-        finish_credit_usage(reservation_id, provider_outcome)
+        timing.add(f"gemini_{label}", time.perf_counter() - model_started)
+        schedule_background(finish_credit_usage, reservation_id, provider_outcome)
 
     # Check for safety blocks
     check_safety_block(response)
@@ -821,38 +1009,74 @@ async def _generate_single_image(
     if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
         for part in response.candidates[0].content.parts:
             if part.inline_data:
-                return make_data_uri(
-                    part.inline_data.mime_type or "image/png",
-                    part.inline_data.data,
-                )
+                return (part.inline_data.mime_type or "image/png", part.inline_data.data)
 
     raise Exception(f"Kein Bild generiert für Format {aspect_ratio}")
 
 
+def upload_generated_image(mime_type: str, raw_bytes: bytes) -> str:
+    """Upload one generated image to the public bucket and return its URL (blocking)."""
+    ext = "png" if "png" in mime_type else "jpg"
+    storage_path = f"{uuid.uuid4().hex}.{ext}"
+    supabase_client.storage.from_(IMAGE_BUCKET).upload(
+        path=storage_path,
+        file=raw_bytes,
+        file_options={"content-type": mime_type, "cache-control": "31536000"},
+    )
+    print(f"✅ Image uploaded: {storage_path}")
+    return supabase_client.storage.from_(IMAGE_BUCKET).get_public_url(storage_path)
+
+
+async def _generate_and_store(
+    req: "GenerateImagesRequest",
+    fmt: "FormatRequest",
+    reference_part: types.Part | None,
+    timing: ServerTiming,
+) -> tuple[str | None, str | None]:
+    """Erzeugt ein Format und laedt es sofort hoch → (stored_url, data_uri).
+
+    Seit 07.12.2026: Der Upload startet direkt nach dem eigenen Bild, nicht
+    erst wenn alle Formate fertig sind, und blockiert den Worker nicht mehr.
+    Klappt der Upload, geht nur die URL an den Browser — frueher lag jedes Bild
+    zusaetzlich als Base64 in der Antwort (bei 4 Formaten in 2K ~34 MB). Nur
+    wenn der Upload scheitert oder Supabase fehlt, kommt die Data-URI zurueck,
+    damit das Team das Bild trotzdem hat.
+    """
+    mime_type, raw_bytes = await _generate_single_image(
+        req.metaphorPrompt, req.imageSize, fmt.ratio, req.styleMode,
+        reference_part, timing, fmt.key,
+    )
+    if supabase_client:
+        upload_started = time.perf_counter()
+        try:
+            url = await asyncio.to_thread(upload_generated_image, mime_type, raw_bytes)
+            return url, None
+        except Exception as e:
+            print(f"⚠️  Storage upload failed for {fmt.key}: {e}")
+        finally:
+            timing.add(f"upload_{fmt.key}", time.perf_counter() - upload_started)
+    return None, make_data_uri(mime_type, raw_bytes)
+
+
 @app.post("/api/generate-images")
-async def api_generate_images(req: GenerateImagesRequest):
+async def api_generate_images(req: GenerateImagesRequest, _: None = Depends(ensure_team_access)):
     """Generate images in multiple formats (feed, story, banner, custom)."""
     ensure_client()
 
     if not req.requests:
         raise HTTPException(status_code=400, detail="Bitte mindestens ein Format auswählen.")
 
-    # Generate all formats in parallel
-    tasks = []
-    for fmt in req.requests:
-        tasks.append(
-            _generate_single_image(
-                req.metaphorPrompt,
-                req.imageSize,
-                fmt.ratio,
-                req.styleMode,
-                req.referenceImage,
-            )
-        )
+    timing = ServerTiming()
+    # Referenzbild EINMAL pruefen und dekodieren, nicht je Format.
+    reference_part = build_reference_part(req.referenceImage) if req.referenceImage else None
 
-    raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+    raw_results = await asyncio.gather(
+        *(_generate_and_store(req, fmt, reference_part, timing) for fmt in req.requests),
+        return_exceptions=True,
+    )
 
     results = {}
+    stored_urls = {}
     errors_by_type = {}  # Track error types for smart error messages
     errors_by_format = {}
     all_failed = True
@@ -878,7 +1102,13 @@ async def api_generate_images(req: GenerateImagesRequest):
 
             results[fmt.key] = None
         else:
-            results[fmt.key] = result
+            stored_url, data_uri = result
+            if stored_url:
+                stored_urls[fmt.key] = stored_url
+            # Der Schluessel bleibt immer erhalten (der Browser zaehlt die
+            # Formate daran ab); der Wert ist nur noch ohne gespeicherte URL
+            # eine Data-URI.
+            results[fmt.key] = data_uri
             all_failed = False
 
     if all_failed and errors_by_type:
@@ -886,6 +1116,7 @@ async def api_generate_images(req: GenerateImagesRequest):
         # A depleted balance must not be collapsed into a generic 500 or a
         # retryable quota message when every requested format failed.
         priority = ["BILLING_REQUIRED", "PERMISSION_DENIED", "CONTENT_BLOCKED", "RATE_LIMITED", "TIMEOUT", "MODEL_UNAVAILABLE", "SERVER_ERROR"]
+        print(f"⏱  generate-images (all failed) {timing.header()}")
         for prio_type in priority:
             if prio_type in errors_by_type:
                 err = errors_by_type[prio_type]
@@ -897,52 +1128,34 @@ async def api_generate_images(req: GenerateImagesRequest):
         first_err = next(iter(errors_by_type.values()))
         raise HTTPException(status_code=500, detail=json.dumps(first_err))
 
-    # Upload successful images to Supabase Storage
-    stored_urls = {}
-    if supabase_client:
-        for fmt_key, data_uri in results.items():
-            if data_uri is None:
-                continue
-            try:
-                mime_type, raw_bytes = parse_data_uri(data_uri)
-                ext = "png" if "png" in mime_type else "jpg"
-                file_name = f"{uuid.uuid4().hex}.{ext}"
-                storage_path = f"{file_name}"
+    if supabase_client and req.projectId and stored_urls:
+        try:
+            aspect_ratios = {fmt.key: fmt.ratio for fmt in req.requests}
+            save_req = SaveImagesRequest(
+                projectId=req.projectId,
+                metaphorId=req.metaphorId,
+                images=stored_urls,
+                aspectRatios=aspect_ratios,
+            )
+            # Die Referenzen braucht nur die Historie — die Antwort wartet nicht darauf.
+            schedule_background(save_image_references_safely, save_req)
+        except Exception as e:
+            print(f"⚠️  Image reference save failed (non-blocking): {e}")
 
-                supabase_client.storage.from_(IMAGE_BUCKET).upload(
-                    path=storage_path,
-                    file=raw_bytes,
-                    file_options={"content-type": mime_type},
-                )
-
-                public_url = supabase_client.storage.from_(IMAGE_BUCKET).get_public_url(storage_path)
-                stored_urls[fmt_key] = public_url
-                print(f"✅ Image uploaded: {storage_path}")
-            except Exception as e:
-                print(f"⚠️  Storage upload failed for {fmt_key}: {e}")
-
-        if req.projectId and stored_urls:
-            try:
-                aspect_ratios = {fmt.key: fmt.ratio for fmt in req.requests}
-                save_req = SaveImagesRequest(
-                    projectId=req.projectId,
-                    metaphorId=req.metaphorId,
-                    images=stored_urls,
-                    aspectRatios=aspect_ratios,
-                )
-                save_image_references(save_req)
-            except Exception as e:
-                print(f"⚠️  Image reference save failed (non-blocking): {e}")
-
-    return JSONResponse(content={"images": results, "storedUrls": stored_urls, "errors": errors_by_format})
+    header = timing.header()
+    print(f"⏱  generate-images {req.imageSize} x{len(req.requests)} {header}")
+    return JSONResponse(
+        content={"images": results, "storedUrls": stored_urls, "errors": errors_by_format},
+        headers={"Server-Timing": header},
+    )
 
 
 @app.post("/api/edit-image")
-async def api_edit_image(req: EditImageRequest):
+async def api_edit_image(req: EditImageRequest, _: None = Depends(ensure_team_access)):
     """Edit an existing image using AI."""
     ensure_client()
 
-    mime_type, raw_bytes = load_edit_image_input(req.imageBase64)
+    mime_type, raw_bytes = await asyncio.to_thread(load_edit_image_input, req.imageBase64)
 
     parts = [
         types.Part(
@@ -954,7 +1167,7 @@ async def api_edit_image(req: EditImageRequest):
     ]
 
     call_started_at = datetime.now(timezone.utc).isoformat()
-    reservation_id = reserve_credit_usage("edit")
+    reservation_id = await asyncio.to_thread(reserve_credit_usage, "edit")
     provider_outcome = "uncertain"
     try:
         response = await asyncio.wait_for(
@@ -968,7 +1181,7 @@ async def api_edit_image(req: EditImageRequest):
             timeout=IMAGE_GEN_TIMEOUT_SECONDS,
         )
         provider_outcome = "succeeded"
-        mark_credit_provider_result(True, call_started_at)
+        schedule_background(mark_credit_provider_result, True, call_started_at)
 
         # Check for safety blocks
         check_safety_block(response)
@@ -998,12 +1211,12 @@ async def api_edit_image(req: EditImageRequest):
     except Exception as e:
         if is_billing_error(e):
             provider_outcome = "failed"
-            mark_credit_provider_result(False, call_started_at)
+            schedule_background(mark_credit_provider_result, False, call_started_at)
         print(f"⚠️  Edit error: {e}")
         traceback.print_exc()
         raise classify_gemini_error(e)
     finally:
-        finish_credit_usage(reservation_id, provider_outcome)
+        schedule_background(finish_credit_usage, reservation_id, provider_outcome)
 
 
 # ─── API: Save Image References (after client confirms) ────────────────────
@@ -1028,24 +1241,30 @@ def validate_save_image_reference_request(req: SaveImagesRequest) -> None:
             raise ValueError("Unsupported aspect ratio.")
 
 
+def save_image_references_safely(req: "SaveImagesRequest") -> None:
+    try:
+        save_image_references(req)
+    except Exception as e:
+        print(f"⚠️  Image reference save failed (non-blocking): {e}")
+
+
 def save_image_references(req: SaveImagesRequest) -> None:
     validate_save_image_reference_request(req)
 
-    for fmt_key, public_url in req.images.items():
-        if not public_url:
-            continue
-        supabase_client.table("generated_images").insert({
-            "project_id": req.projectId,
-            "metaphor_id": req.metaphorId,
-            "format_key": fmt_key,
-            "aspect_ratio": req.aspectRatios.get(fmt_key, "1:1"),
-            "storage_path": public_url.split("/")[-1] if public_url else "",
-            "public_url": public_url,
-        }).execute()
+    rows = [{
+        "project_id": req.projectId,
+        "metaphor_id": req.metaphorId,
+        "format_key": fmt_key,
+        "aspect_ratio": req.aspectRatios.get(fmt_key, "1:1"),
+        "storage_path": public_url.split("/")[-1],
+        "public_url": public_url,
+    } for fmt_key, public_url in req.images.items() if public_url]
+    if rows:
+        supabase_client.table("generated_images").insert(rows).execute()
 
 
 @app.post("/api/save-images")
-async def api_save_images(req: SaveImagesRequest, _: None = Depends(ensure_history_admin)):
+def api_save_images(req: SaveImagesRequest, _: None = Depends(ensure_history_admin)):
     """Admin-only compatibility endpoint for saving image references."""
     if not supabase_client:
         return JSONResponse(content={"saved": False, "reason": "Persistence disabled"})
@@ -1132,7 +1351,7 @@ async def api_download_embedded_image(
 # ─── API: Project History ────────────────────────────────────────────
 
 @app.get("/api/projects")
-async def api_list_projects(_: None = Depends(ensure_history_admin)):
+def api_list_projects(_: None = Depends(ensure_history_admin)):
     """List all projects, newest first."""
     if not supabase_client:
         return JSONResponse(content=[])
@@ -1150,7 +1369,7 @@ async def api_list_projects(_: None = Depends(ensure_history_admin)):
 
 
 @app.get("/api/projects/{project_id}")
-async def api_get_project(project_id: str, _: None = Depends(ensure_history_admin)):
+def api_get_project(project_id: str, _: None = Depends(ensure_history_admin)):
     """Get a single project with its metaphors and images."""
     if not supabase_client:
         raise HTTPException(status_code=503, detail="Persistence disabled")
@@ -1186,7 +1405,7 @@ async def api_get_project(project_id: str, _: None = Depends(ensure_history_admi
 
 
 @app.delete("/api/projects/{project_id}")
-async def api_delete_project(project_id: str, _: None = Depends(ensure_history_admin)):
+def api_delete_project(project_id: str, _: None = Depends(ensure_history_admin)):
     """Delete a project and all related data (CASCADE handles metaphors + images)."""
     if not supabase_client:
         raise HTTPException(status_code=503, detail="Persistence disabled")
@@ -1223,6 +1442,8 @@ async def health():
         "api_configured": client is not None,
         "persistence_enabled": supabase_client is not None,
         "history_auth_configured": bool(HISTORY_ADMIN_TOKEN),
+        # Der Browser zeigt das Zugangstor nur, wenn der Server ein Wort verlangt.
+        "team_access_required": bool(TEAM_ACCESS_TOKEN),
         # Bezieht sich ausschliesslich auf den SERVERSEITIGEN Renderer. Die
         # Bewegtbild-Funktion selbst laeuft seit 01.08.2026 im Browser und ist
         # von diesem Flag unabhaengig — die UI fragt dafuer WebCodecs ab, nicht
@@ -1231,14 +1452,20 @@ async def health():
     }
 
 
+@app.get("/api/access/check")
+def api_access_check(_: None = Depends(ensure_team_access)):
+    """Prueft das Zugangswort, ohne etwas Kostenpflichtiges auszuloesen."""
+    return {"ok": True, "required": bool(TEAM_ACCESS_TOKEN)}
+
+
 @app.get("/api/credit-status")
-async def api_credit_status():
+def api_credit_status():
     """Return an estimate, never a claim about the provider's live balance."""
     return get_credit_estimate()
 
 
 @app.get("/api/admin/credit-estimate")
-async def api_admin_credit_estimate(_: None = Depends(ensure_history_admin)):
+def api_admin_credit_estimate(_: None = Depends(ensure_history_admin)):
     status = get_credit_estimate(expose_amounts=True)
     config = None
     if supabase_client:
@@ -1251,7 +1478,7 @@ async def api_admin_credit_estimate(_: None = Depends(ensure_history_admin)):
 
 
 @app.put("/api/admin/credit-estimate")
-async def api_update_credit_estimate(
+def api_update_credit_estimate(
     req: CreditEstimateConfig,
     _: None = Depends(ensure_history_admin),
 ):
@@ -1734,8 +1961,14 @@ if DIST_DIR.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
     @app.get("/{full_path:path}")
-    async def serve_frontend(full_path: str):
+    async def serve_frontend(full_path: str, request: Request):
         """Serve the React SPA. Falls back to index.html for client-side routing."""
+        if FRONTEND_URL and not full_path.startswith("api/"):
+            # Alte Lesezeichen auf die schnelle, statische Adresse umleiten.
+            target = FRONTEND_URL + "/" + full_path
+            if request.url.query:
+                target += "?" + request.url.query
+            return RedirectResponse(target, status_code=302)
         file_path = DIST_DIR / full_path
         if file_path.is_file() and ".." not in full_path:
             media_type, _ = mimetypes.guess_type(str(file_path))

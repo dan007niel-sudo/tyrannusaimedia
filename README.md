@@ -21,7 +21,7 @@
 
 ### Voraussetzungen
 - Node.js (v18+)
-- Python 3.11+
+- Python 3.14 (wie auf Render, siehe runtime.txt)
 
 ### Setup
 

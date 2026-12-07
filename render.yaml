@@ -26,9 +26,10 @@ services:
       # Statisches Frontend (tyrannusaimedia-app, unten) ruft diese API direkt auf.
       - key: CORS_ALLOW_ORIGINS
         value: https://tyrannusaimedia-app.onrender.com
-      # FRONTEND_URL (Umleitung alter Lesezeichen auf die statische Seite) wird
-      # erst gesetzt, wenn die statische Seite nachweislich laeuft — sonst
-      # leitet die alte Adresse ins Leere.
+      # Alte Lesezeichen auf die statische Seite umleiten (302, ausser /api/*).
+      # Gesetzt am 07.12.2026, nachdem die statische Seite live geprueft war.
+      - key: FRONTEND_URL
+        value: https://tyrannusaimedia-app.onrender.com
       # ffmpeg nur fuer den abgeschalteten Server-Renderer (MOTION_ENABLED=0):
       # nicht bei jedem Build ein ungeprueftes Tarball laden und ausfuehren.
       - key: SKIP_FFMPEG_DOWNLOAD

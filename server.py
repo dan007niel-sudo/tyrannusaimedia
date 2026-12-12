@@ -393,7 +393,8 @@ def mark_credit_provider_result(succeeded: bool, started_at: str) -> None:
 #   gemini-2.5-flash-image  Abschaltung 02.10.2026          -> gemini-3.1-flash-image
 
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "gemini-3.6-flash")
-IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-3.1-flash-image")
+# Tyrannus art-direction decision, 2026-12-12. Environment override remains available for rollback.
+IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-3")
 
 
 # ─── Constants (from original constants.ts) ───────────────────────────────────

@@ -64,7 +64,7 @@ const App: React.FC = () => {
       generatedImages: {},
       generatedImageErrors: {},
       editPrompts: {},
-      imageSize: '1K',
+      imageSize: '2K',
       selectedFormats: {
         feed: true,
         story: true,

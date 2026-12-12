@@ -392,7 +392,7 @@ def mark_credit_provider_result(succeeded: bool, started_at: str) -> None:
 #   gemini-3-flash-preview  deprecated, kein Abschaltdatum  -> gemini-3.6-flash
 #   gemini-2.5-flash-image  Abschaltung 02.10.2026          -> gemini-3.1-flash-image
 
-TEXT_MODEL = os.environ.get("TEXT_MODEL", "gemini-3.6-flash")
+TEXT_MODEL = os.environ.get("TEXT_MODEL", "gemini-4-neon")
 # Tyrannus art-direction decision, 2026-12-12. Environment override remains available for rollback.
 IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-3")
 

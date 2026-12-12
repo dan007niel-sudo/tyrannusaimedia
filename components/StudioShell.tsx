@@ -1,4 +1,4 @@
-import { Archive, ArrowDownRight, ArrowUpRight, Clapperboard, CreditCard, FlaskConical, FolderClosed, Image, LayoutTemplate, PanelsTopLeft, Shapes } from 'lucide-react';
+import { Archive, ArrowDownRight, ArrowUpRight, Clapperboard, CreditCard, ChevronDown, FlaskConical, FolderClosed, Image, LayoutTemplate, PanelsTopLeft, Shapes } from 'lucide-react';
 import type { BackendStatus } from '../services/backendStatus';
 
 export function StudioLogo() {
@@ -62,6 +62,11 @@ export function StudioOverview({ onWork, onFlyer, onMotion }: { onWork: () => vo
         <figcaption className="studio-art-caption"><span>Motivstudie</span><span>01 / Lichtspur</span></figcaption>
       </figure>
     </section>
+    <details className="studio-tools-phone">
+      <summary>Weitere Werkzeuge <ChevronDown size={17} aria-hidden="true" /></summary>
+      {onFlyer ? <button type="button" onClick={onFlyer}>Flyer gestalten <ArrowUpRight size={17} aria-hidden="true" /></button> : <p><strong>Flyer gestalten</strong> · Sobald ein Motiv vorliegt</p>}
+      <button type="button" onClick={onMotion}>Fertigen Flyer animieren <ArrowUpRight size={17} aria-hidden="true" /></button>
+    </details>
     <section className="studio-tools" aria-labelledby="studio-tools-title">
       <p className="studio-kicker"><span /> Drei Arbeitsschritte</p>
       <h2 id="studio-tools-title">Deine Werkzeuge</h2>

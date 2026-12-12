@@ -124,7 +124,7 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, onUs
 
       <div className="svt-stagger space-y-12 md:space-y-16">
         {isDemoMode ? (
-          <div className="border-l-2 border-svt-sand bg-svt-cream px-5 py-4 text-sm leading-relaxed text-svt-green">
+          <div className="bildraum-demo-detail border-l-2 border-svt-sand bg-svt-cream px-5 py-4 text-sm leading-relaxed text-svt-green">
             Vorschau-Modus: Eingaben bleiben lokal. Der Button zeigt vorbereitete Beispielmotive und löst keine KI-Anfrage aus.
           </div>
         ) : null}

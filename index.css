@@ -901,3 +901,52 @@ summary::-webkit-details-marker {
   #bildraum-flyer-preview { scroll-margin-top:145px; }
   #bildraum-flyer-preview canvas { max-height:40vh !important; }
 }
+
+/* The iPhone entry is a working form, not a second landing page. */
+.studio-tools-phone { display:none; }
+@media (max-width:480px) {
+  [data-design=bildraum-c] { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  [data-design=bildraum-c] .studio-sidebar { padding:8px 13px 3px; gap:0; }
+  [data-design=bildraum-c] .studio-nav { gap:2px; }
+  [data-design=bildraum-c] .studio-nav-item { padding-inline:7px; gap:4px; }
+  [data-design=bildraum-c] .studio-nav-item svg { width:14px; flex:none; }
+  .studio-app[data-design=bildraum-c][data-studio-view=work] .studio-brand { display:none; }
+  [data-design=bildraum-c] .studio-top { padding-inline:14px; }
+  [data-design=bildraum-c] .studio-top-label > span { display:none; }
+  [data-design=bildraum-c] .studio-main-content { padding-inline:12px; }
+  [data-design=bildraum-c] .studio-overview .studio-hero { min-height:0; border-radius:14px; overflow:hidden; }
+  [data-design=bildraum-c] .studio-hero-content { padding:20px; }
+  [data-design=bildraum-c] .studio-hero h1 { font-size:clamp(2.35rem,11vw,3.8rem); margin-block:10px 12px; }
+  [data-design=bildraum-c] .studio-primary { justify-content:space-between; margin-top:17px; width:100%; }
+  [data-design=bildraum-c] .studio-hero-art { min-height:128px; height:clamp(128px,38vw,180px); aspect-ratio:auto; }
+  [data-design=bildraum-c] .studio-tools { display:none; }
+  .studio-tools-phone { display:block; margin-top:12px; padding:0 12px; border:1px solid #6f8373; border-radius:10px; background:#1b2b21; }
+  .studio-tools-phone summary,.studio-tools-phone button { min-height:44px; display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px; text-align:left; color:var(--room-ink); cursor:pointer; }
+  .studio-tools-phone summary::marker,.studio-tools-phone summary::-webkit-details-marker { display:none; content:''; }
+  .studio-tools-phone[open] summary svg { transform:rotate(180deg); }
+  .studio-tools-phone :is(button,p) { border-top:1px solid #617467; }
+  .studio-tools-phone p { padding:10px 0; color:var(--room-muted); font-size:14px; }
+  .bildraum-workflow-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
+  .bildraum-workflow-steps button { width:100%; justify-content:center; min-height:44px; padding:2px; gap:3px; font-size:clamp(10px,2.85vw,13px); }
+  .bildraum-workflow-controls button { border-color:transparent; min-height:44px; }
+  .bildraum-workflow-controls button[aria-disabled=true] { border-color:transparent; }
+  .bildraum-next-reason { font-size:12px; line-height:1.28; }
+  .bildraum-stage { gap:9px; }
+  .bildraum-stage .bildraum-intro { padding:5px 5px 0; border:0; border-radius:0; background:none; text-shadow:none; }
+  .bildraum-stage .bildraum-eyebrow,.bildraum-stage .bildraum-intro-copy { display:none; }
+  .bildraum-stage .bildraum-intro h1,.bildraum-stage .bildraum-title { margin:0; font-size:1.2rem; letter-spacing:-.03em; }
+  .bildraum-stage:not(.bildraum-stage-input) .bildraum-intro { display:none; }
+  .bildraum-stage:not(.bildraum-stage-input) { grid-template-areas:'dock' 'stage'; }
+  .bildraum-dock .studio-work-input .studio-work-heading { padding-block:6px; margin-bottom:8px; }
+  .studio-work-input .bildraum-demo-detail { padding:8px; line-height:1.28; font-size:12px; }
+  .bildraum-dock .studio-work-input section > header { display:none; }
+  .bildraum-dock .studio-work-input section:is(.py-10,.md\:py-5) { padding-block:5px; }
+  .bildraum-dock .studio-work-input #verse,.bildraum-dock .studio-work-input #theme { margin-top:4px; }
+  .bildraum-dock .studio-work-input .bildraum-input-options > section { margin:0; }
+  .bildraum-dock .studio-work-input .bildraum-input-options [role=group] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .bildraum-dock .studio-work-input .bildraum-input-options button[aria-pressed] { justify-content:center; align-items:center; text-align:center; padding:4px 2px; }
+  .bildraum-dock .studio-work-input .bildraum-input-options button[aria-pressed] .t-untertitel { font-size:clamp(10px,2.9vw,13px); letter-spacing:0; }
+  .bildraum-dock .studio-work-input .bildraum-input-options button[aria-pressed] .t-untertitel + span { display:none; }
+  [data-design=bildraum-c] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select) { font-size:max(16px,1em); }
+  #bildraum-flyer-preview { scroll-margin-top:155px; }
+}

@@ -190,7 +190,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
           verse: detail.project.verse,
           theme: detail.project.theme,
           userVision: detail.project.user_vision || '',
-          styleMode: (detail.project.style_mode as 'classic' | 'modern') || 'classic',
+          styleMode: (detail.project.style_mode as 'classic' | 'modern' | 'illustrated') || 'classic',
           metaphors,
           generatedImages,
         },

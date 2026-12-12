@@ -112,7 +112,7 @@ export interface AppData {
   theme: string;
   userVision: string; // Specific user requests
   referenceImage: string | null; // Base64 string of uploaded reference image
-  styleMode: 'classic' | 'modern'; // Style preference
+  styleMode: 'classic' | 'modern' | 'illustrated';
   metaphors: Metaphor[];
   selectedMetaphorId: string | null;
   generatedImages: GeneratedImages; 

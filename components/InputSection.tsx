@@ -8,6 +8,7 @@ interface InputSectionProps {
   data: AppData;
   setData: React.Dispatch<React.SetStateAction<AppData>>;
   onNext: () => void;
+  onUseOriginal?: () => void;
   isLoading: boolean;
   isDemoMode?: boolean;
   referenceAllowed?: boolean;
@@ -17,8 +18,9 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const STYLE_OPTIONS: { key: AppData['styleMode']; label: string; sub: string }[] = [
-  { key: 'classic', label: 'Klassisch', sub: 'Zeitlos' },
-  { key: 'modern', label: 'Modern', sub: 'Editorial' },
+  { key: 'classic', label: 'Fotografisch', sub: 'Natürlich und cineastisch' },
+  { key: 'modern', label: 'Editorial', sub: 'Modern und reduziert' },
+  { key: 'illustrated', label: 'Illustrativ', sub: 'Zeichnung oder Druckgrafik' },
 ];
 
 interface LineFieldProps {
@@ -59,7 +61,7 @@ const LineField: React.FC<LineFieldProps> = ({ id, label, value, placeholder, on
   </div>
 );
 
-const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLoading, isDemoMode = false, referenceAllowed = true }) => {
+const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, onUseOriginal, isLoading, isDemoMode = false, referenceAllowed = true }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -166,8 +168,8 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
               es keine Pfeiltasten-Steuerung, und es bleibt korrekt. Die
               Haarlinien zwischen den Feldern entstehen aus `gap-px` auf
               gruenem Grund — keine zusaetzlichen Rahmen noetig. */}
-          <p className="bildraum-field-label">Bildstil <span>· optional, Standard ist Klassisch</span></p>
-          <div role="group" aria-label="Stilrichtung" className="grid grid-cols-2 gap-px border border-svt-green/25 bg-svt-green/25">
+          <p className="bildraum-field-label">Bildstil <span>· optional, Standard ist Fotografisch</span></p>
+          <div role="group" aria-label="Stilrichtung" className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-px border border-svt-green/25 bg-svt-green/25">
             {STYLE_OPTIONS.map(opt => {
               const on = data.styleMode === opt.key;
               return (
@@ -190,7 +192,7 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
 
         <RailSection index={4} label="Referenz">
           <p className="t-rail mb-3 text-black/55">
-            Referenzbild <span className="font-normal normal-case tracking-normal text-black/60">— optional</span>
+            Bild oder Stilreferenz <span className="font-normal normal-case tracking-normal text-black/60">— optional</span>
           </p>
 
           {!referenceAllowed ? (
@@ -238,6 +240,16 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
                 <X size={16} aria-hidden="true" />
               </button>
             </figure>
+          )}
+
+          {data.referenceImage && onUseOriginal && !isDemoMode && (
+            <div className="mt-4">
+              <button type="button" disabled={!canSubmit || isLoading} onClick={onUseOriginal}
+                className="svt-press min-h-11 rounded-sm border border-svt-green px-4 font-semibold text-svt-green disabled:opacity-50">
+                Freigegebenes Foto direkt verwenden
+              </button>
+              <p className="mt-2 text-sm text-black/65">Übernimmt die Originaldatei lokal als Motiv. Dabei wird nichts an die KI gesendet.</p>
+            </div>
           )}
 
           {uploadError && (

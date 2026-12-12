@@ -43,7 +43,7 @@ function isSavedDraft(value: unknown): value is SavedDraft {
   const data = value.data;
   if (![data.verse, data.theme, data.userVision].every(item => typeof item === 'string')) return false;
   if (!(data.referenceImage === null || typeof data.referenceImage === 'string')) return false;
-  if (data.styleMode !== 'classic' && data.styleMode !== 'modern') return false;
+  if (data.styleMode !== 'classic' && data.styleMode !== 'modern' && data.styleMode !== 'illustrated') return false;
   if (!Array.isArray(data.metaphors) || !data.metaphors.every(item => isRecord(item)
     && [item.id, item.title, item.description, item.visualPrompt].every(field => typeof field === 'string'))) return false;
   if (!(data.selectedMetaphorId === null || typeof data.selectedMetaphorId === 'string')) return false;

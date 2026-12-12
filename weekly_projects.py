@@ -27,7 +27,7 @@ class WorkSave(BaseModel):
     verse: str = Field(max_length=280)
     theme: str = Field(max_length=240)
     vision: str = Field(default="", max_length=4000)
-    style: Literal["classic", "modern"] = "classic"
+    style: Literal["classic", "modern", "illustrated"] = "classic"
     motif: dict | None = None
     flyer: dict | None = None
     images: dict[str, str] = Field(default_factory=dict, max_length=4)

@@ -9,7 +9,7 @@
  * - User-friendly German error messages
  */
 
-import { Metaphor, ImageSize, GeneratedImages, AspectRatio, MotionJob, MotionSettings } from "../types";
+import { Metaphor, ImageSize, GeneratedImages, AspectRatio, AppData, MotionJob, MotionSettings } from "../types";
 import { AppError } from "../components/ErrorDisplay";
 import { announceCreditStatusChanged } from "./creditService";
 import { apiUrl } from "./apiBase";
@@ -162,7 +162,7 @@ export const generateMetaphors = async (
   verse: string,
   theme: string,
   userVision: string,
-  styleMode: "classic" | "modern" = "classic",
+  styleMode: AppData["styleMode"] = "classic",
   referenceImage: string | null = null
 ): Promise<{ metaphors: Metaphor[]; projectId: string | null }> => {
   try {
@@ -184,7 +184,7 @@ export const generateMultiFormatImages = async (
   metaphorPrompt: string,
   size: ImageSize,
   requests: { key: string; ratio: AspectRatio }[],
-  styleMode: "classic" | "modern" = "classic",
+  styleMode: AppData["styleMode"] = "classic",
   referenceImage: string | null = null,
   projectId: string | null = null,
   metaphorId: string | null = null,
@@ -206,13 +206,14 @@ export const generateMultiFormatImages = async (
 
 export const editImage = async (
   currentImageBase64: string,
-  editInstruction: string
+  editInstruction: string,
+  options: { styleMode?: AppData["styleMode"]; aspectRatio: AspectRatio; imageSize: ImageSize }
 ): Promise<string> => {
   try {
     const response = await fetchWithTimeout(apiUrl("/api/edit-image"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...teamAuthHeaders() },
-      body: JSON.stringify({ imageBase64: currentImageBase64, editInstruction }),
+      body: JSON.stringify({ imageBase64: currentImageBase64, editInstruction, ...options }),
     }, EDIT_TIMEOUT_MS);
     const data = await handleResponse(response);
     return data.image;

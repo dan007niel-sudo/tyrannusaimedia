@@ -109,7 +109,9 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
     setIsEditing(true);
     setEditError(null);
     try {
-      const newImage = await editImage(currentImage, editPrompt);
+      const ratios = {feed:'4:5', story:'9:16', banner:'16:9'} as const;
+      const aspectRatio = activeKey === 'custom' ? data.customRatio : ratios[activeKey];
+      const newImage = await editImage(currentImage, editPrompt, {styleMode:data.styleMode, aspectRatio, imageSize:data.imageSize});
 
       setData(prev => ({
           ...prev,

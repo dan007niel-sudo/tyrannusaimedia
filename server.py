@@ -398,42 +398,18 @@ IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-3.1-flash-image")
 
 # ─── Constants (from original constants.ts) ───────────────────────────────────
 
-PHOTOREALISM_SUFFIX = """
-Shot on 50mm Prime Lens, Full-Frame Sensor.
-Aperture f/1.8 for natural bokeh and shallow depth of field.
-Visible Skin Pores, Realistic Skin Sheen, Peach Fuzz.
-Frizz and Flyaways (hair), Fabric Texture/Creases (clothing), Lint/Scratches.
-Dust Particles in Light, Condensation, Water Droplets.
-Chromatic Aberration, Camera Grain, Slight Lens Distortion for an unedited photo look.
-Cinematic Lighting, Volumetric Atmosphere. High Fidelity.
-NO CGI, NO 3D RENDER, NO VIDEO GAME GRAPHICS, NO CARTOON, NO ILLUSTRATION, NO DIGITAL ART STYLE.
-"""
-
-MODERN_STYLE_SUFFIX = (
-    "Modern editorial photography, high-end fashion magazine style, "
-    "clean composition, contemporary aesthetic, sharp focus, professional lighting, "
-    "8k resolution, highly detailed."
-)
+from art_direction import generation_prompt, edit_prompt
+ArtStyle = Literal["classic", "modern", "illustrated"]
 
 SYSTEM_INSTRUCTION_BRAINSTORM = """
-Du bist ein erstklassiger Art Director für eine moderne Designagentur, spezialisiert auf historische und theologische Visualisierungen.
-Dein Kunde ist "Tyrannus AI Media" (eine fortschrittliche Bibelschule).
-Die Markenstimme kommt aus der Schule von Tyrannus: ein klarer, minimalistischer, geistlicher Raum,
-in dem Menschen Gott begegnen, Jesus leidenschaftlich lieben und Erweckung leben.
-Erstelle hochwertige visuelle Metaphern für Flyer basierend auf Bibelversen.
-
-WICHTIG - INHALTLICHE VORGABEN (HISTORISCHER KONTEXT & SYMBOLIK):
-- **Historische Authentizität**: Analysiere den historischen Kontext des Verses (z.B. Römisches Reich, Babylon, Wüstenwanderung, Zeit der Könige). Die visuelle Welt (Kleidung, Architektur, Gegenstände) muss in diese Zeit passen.
-- **Biblische Tiefe**: Nutze tiefe, biblische Symbolik (z.B. Salböl, zerbrochene Tonkrüge, Weizen, Fels, antike Schriftrollen, Leinenbinden) statt oberflächlicher Klischees.
-- **Keine modernen Elemente**: Vermeide moderne Kleidung oder Technologie, es sei denn, der User wünscht es explizit. Das Standard-Setting ist die biblische Antike.
-
-WICHTIG - STILRICHTUNG (KEINE VIDEOSPIEL-GRAFIK):
-- **Cinematic Realism**: Der Look muss aussehen wie ein Foto aus einem hochwertigen Historienfilm (z.B. "The Chosen", "Passion Christi") oder eine National Geographic Dokumentation.
-- **ANTI-CGI**: Auf gar keinen Fall "Video Spiel Grafik", 3D-Render-Look, Fantasy-Art-Stil oder übertriebenes HDR. Es muss "echt", "staubig" und "organisch" wirken.
-- **Textur & Atmosphäre**: Fokus auf echte Materialien (grober Stein, verwittertes Holz, gewebte Stoffe, menschliche Haut mit Poren) und dramatisches, natürliches Licht (Kerzenschein, Sonnenstrahlen durch Staub).
-
-Antworte NUR in JSON. Die Sprache für Title und Description muss DEUTSCH sein.
-Der 'visualPrompt' muss für den Bildgenerator auf ENGLISCH sein. Er muss sehr detailliert den historischen Look beschreiben (z.B. "ancient jerusalem texture", "roman tunic", "dusty atmosphere", "warm cinematic lighting").
+Du entwickelst drei klar verschiedene visuelle Metaphern für Wochenflyer der Schule von Tyrannus.
+Leite jede Idee aus der Bibelstelle und dem Thema ab. Meide Klischees. Wenn du eine historische Szene
+vorschlägst, halte Kleidung, Material und Umgebung plausibel. Das Briefing bestimmt die Bildsprache:
+fotografisch, Editorial oder Illustration. Wende nicht den Look eines anderen Modus an.
+Finde jeweils ein Hauptmotiv und ruhigen Raum für den Titel. Keine Schrift oder Logos im Bild.
+Titel und Begründung auf Deutsch, die konkrete Bildbeschreibung auf Englisch.
+Eine Referenz dient nur als Hinweis für Stimmung, Komposition oder Stil, nicht als Vorlage für eine
+identifizierbare Person, Schrift oder Logos.
 """
 
 # ─── Pydantic Models ──────────────────────────────────────────────────────────
@@ -442,7 +418,7 @@ class BrainstormRequest(BaseModel):
     verse: str
     theme: str
     userVision: str = ""
-    styleMode: str = "classic"
+    styleMode: ArtStyle = "classic"
     referenceImage: str | None = None  # data:image/...;base64,...
 
 
@@ -459,7 +435,7 @@ class GenerateImagesRequest(BaseModel):
     metaphorPrompt: str
     imageSize: Literal["1K", "2K", "4K"] = "1K"
     requests: list[FormatRequest] = Field(max_length=MAX_FORMATS_PER_REQUEST)
-    styleMode: str = "classic"
+    styleMode: ArtStyle = "classic"
     referenceImage: str | None = None
     projectId: str | None = None
     metaphorId: str | None = None
@@ -467,7 +443,10 @@ class GenerateImagesRequest(BaseModel):
 
 class EditImageRequest(BaseModel):
     imageBase64: str  # data:image/...;base64,...
-    editInstruction: str
+    editInstruction: str = Field(min_length=1, max_length=4000)
+    styleMode: ArtStyle | None = None
+    aspectRatio: Literal["1:1", "3:4", "4:3", "4:5", "9:16", "16:9"] = "4:5"
+    imageSize: Literal["1K", "2K", "4K"] = "1K"
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -844,26 +823,14 @@ async def api_brainstorm(req: BrainstormRequest, _: None = Depends(ensure_team_a
     """Generate 3 visual metaphor concepts for a bible verse + theme."""
     ensure_client()
 
-    # Build style context
-    if req.styleMode == "modern":
-        style_context = """
-        STIL-RICHTUNG: MODERN / EDITORIAL
-        - Die Bildsprache soll zeitgenössisch, minimalistisch und "high-end" wirken.
-        - Denke an moderne Magazin-Cover, abstrakte Kunstinstallationen oder cleanes Design.
-        - Weniger "historisch", mehr "zeitlos modern".
-        """
-    else:
-        style_context = """
-        STIL-RICHTUNG: KLASSISCH / ZEITLOS
-        - Die Bildsprache soll cineastisch, episch und tiefgründig sein.
-        - Denke an hochwertige Filmstills, klassische Malerei in realistischem Gewand.
-        """
-
+    style_context = {
+        "classic": "Fotografisch: glaubwürdige Szene mit kontrolliertem, natürlichem Licht.",
+        "modern": "Editorial: zeitgemäß fotografisch, reduzierte Komposition, Aufmerksamkeit auf Material und Form.",
+        "illustrated": "Illustrativ: eine klare Metapher in einer kohärenten Zeichnung, Druckgrafik oder Malerei; kein Fotolook.",
+    }[req.styleMode]
     prompt = f"""
-    Analysiere die theologische Bedeutung dieses Verses: "{req.verse}" und dieses Themas: "{req.theme}".
-    Entwickle 3 verschiedene visuelle Metaphern.
+    Entwickle drei verschieden lesbare Bildideen für den Bibelvers "{req.verse}" und das Thema "{req.theme}".
     {style_context}
-    Die Szenen müssen realistisch und greifbar sein (nicht zu abstrakt).
     """
 
     if req.userVision and req.userVision.strip():
@@ -888,7 +855,7 @@ async def api_brainstorm(req: BrainstormRequest, _: None = Depends(ensure_team_a
     - id: string (einzigartig)
     - title: string (kurzer, prägnanter Titel auf Deutsch)
     - description: string (Erklärung der Verbindung auf Deutsch)
-    - visualPrompt: string (Detaillierte visuelle Beschreibung für den Bildgenerator auf ENGLISCH, ohne Kameraspezifikationen. Integriere Stil-Vorgaben wie "modern editorial" oder "cinematic lighting" direkt hier.)
+    - visualPrompt: string (Detaillierte visuelle Beschreibung für den Bildgenerator auf ENGLISCH, ohne Kameraspezifikationen. Der Prompt soll genau der gewählten Bildsprache entsprechen.)
     """
 
     # Build content parts
@@ -977,8 +944,7 @@ async def _generate_single_image(
     label: str,
 ) -> tuple[str, bytes]:
     """Generate one image and return (mime_type, raw_bytes). Includes timeout and safety checks."""
-    style_suffix = PHOTOREALISM_SUFFIX if style_mode == "classic" else MODERN_STYLE_SUFFIX
-    full_prompt = f"{prompt}\n\n{style_suffix}"
+    full_prompt = generation_prompt(prompt, style_mode, aspect_ratio, reference_part is not None)
 
     parts = []
     if reference_part is not None:
@@ -1177,12 +1143,12 @@ async def api_edit_image(req: EditImageRequest, _: None = Depends(ensure_team_ac
             inline_data=types.Blob(mime_type=mime_type, data=raw_bytes)
         ),
         types.Part(
-            text=f"Edit this image. {req.editInstruction}. Maintain the photorealistic style: {PHOTOREALISM_SUFFIX}"
+            text=edit_prompt(req.editInstruction, req.styleMode, req.aspectRatio)
         ),
     ]
 
     call_started_at = datetime.now(timezone.utc).isoformat()
-    reservation_id = await asyncio.to_thread(reserve_credit_usage, "edit")
+    reservation_id = await asyncio.to_thread(reserve_credit_usage, "edit", req.imageSize)
     provider_outcome = "uncertain"
     try:
         response = await asyncio.wait_for(
@@ -1191,6 +1157,7 @@ async def api_edit_image(req: EditImageRequest, _: None = Depends(ensure_team_ac
                 contents=types.Content(parts=parts),
                 config=types.GenerateContentConfig(
                     response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio=req.aspectRatio, image_size=req.imageSize),
                 ),
             ),
             timeout=IMAGE_GEN_TIMEOUT_SECONDS,

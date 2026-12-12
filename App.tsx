@@ -477,6 +477,26 @@ const App: React.FC = () => {
 
   // ─── Render Content ──────────────────────────────────────────────────────
 
+  const handleUseOriginalPhoto = () => {
+    if (!data.referenceImage || !data.verse.trim() || !data.theme.trim() || state.isGenerating || demoMode) return;
+    clearError();
+    const next = {
+      ...data,
+      referenceImage: null,
+      styleMode: 'classic' as const,
+      metaphors: [],
+      selectedMetaphorId: null,
+      generatedImages: {feed:data.referenceImage},
+      generatedImageErrors: {},
+      flyer: resetFlyerContent(data.flyer,data.theme),
+    };
+    const briefing = briefingKey(next);
+    setData({...next,workflowMarks:{briefing,image:imageKey(briefing,null,next)}});
+    setCurrentProjectId(null);
+    setFlyerSources(null);
+    setState(prev => ({...prev,step:'result',error:null}));
+  };
+
   const renderContent = () => {
     if (state.step === 'input') {
       return (
@@ -484,6 +504,7 @@ const App: React.FC = () => {
           data={data}
           setData={setData}
           onNext={handleBrainstorm}
+          onUseOriginal={handleUseOriginalPhoto}
           isLoading={state.isGenerating}
           isDemoMode={demoMode}
           referenceAllowed={canUseReference}
@@ -597,7 +618,7 @@ const App: React.FC = () => {
       );
     }
 
-    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} isLoading={state.isGenerating} isDemoMode={demoMode} referenceAllowed={canUseReference} />;
+    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} onUseOriginal={handleUseOriginalPhoto} isLoading={state.isGenerating} isDemoMode={demoMode} referenceAllowed={canUseReference} />;
   };
 
   const availableImage = data.generatedImages[resultKey] ?? data.generatedImages.feed ?? Object.values(data.generatedImages).find(Boolean);

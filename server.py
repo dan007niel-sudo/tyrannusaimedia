@@ -198,6 +198,9 @@ if not HISTORY_ADMIN_TOKEN:
 # bis dahin komplett gesperrt. Sobald TEAM_ACCESS_TOKEN gesetzt ist, greift
 # der Schutz ohne neuen Deploy; /api/health meldet den Zustand ehrlich.
 TEAM_ACCESS_TOKEN = os.environ.get("TEAM_ACCESS_TOKEN", "")
+TEAM_WEEKLY_ENABLED = os.environ.get("TEAM_WEEKLY_ENABLED", "").lower() == "true"
+# Privacy can remain on independently when rolling the weekly UI back.
+TEAM_PRIVATE_ARTWORK = TEAM_WEEKLY_ENABLED or os.environ.get("TEAM_PRIVATE_ARTWORK", "").lower() == "true"
 if not TEAM_ACCESS_TOKEN:
     print("⚠️  WARNING: TEAM_ACCESS_TOKEN not set. Paid generation endpoints are OPEN.")
 
@@ -659,6 +662,8 @@ async def ensure_team_access(x_team_token: str | None = Header(default=None, ali
     gesetztem Wort: `secrets.compare_digest` statt `==`.
     """
     if not TEAM_ACCESS_TOKEN:
+        if TEAM_PRIVATE_ARTWORK:
+            raise HTTPException(503, "Privater Bildmodus benötigt einen eingerichteten Teamzugang.")
         return
     if not x_team_token or not tokens_match(x_team_token, TEAM_ACCESS_TOKEN):
         await asyncio.sleep(FAILED_ACCESS_DELAY_SECONDS)
@@ -742,6 +747,8 @@ async def add_security_and_cache_headers(request: Request, call_next):
     # Dateinamen unter /assets tragen einen Inhalts-Hash → unveraenderlich.
     if path.startswith("/assets/") or path.startswith("/fonts/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif (TEAM_PRIVATE_ARTWORK and path in {"/api/generate-images", "/api/edit-image"}) or path.startswith("/api/team/weekly"):
+        response.headers["Cache-Control"] = "private, no-store"
     elif path.startswith("/brand/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
     if CORS_ALLOW_ORIGINS:
@@ -760,6 +767,10 @@ if CORS_ALLOW_ORIGINS:
         max_age=86400,
     )
 
+
+# Team workspace is additive; feature stays off until migration is provisioned.
+from weekly_projects import make_weekly_router
+app.include_router(make_weekly_router(lambda: supabase_client, lambda: TEAM_ACCESS_TOKEN, lambda: TEAM_WEEKLY_ENABLED))
 
 # ─── Hintergrund-Buchungen ────────────────────────────────────────────────────
 #
@@ -1046,7 +1057,7 @@ async def _generate_and_store(
         req.metaphorPrompt, req.imageSize, fmt.ratio, req.styleMode,
         reference_part, timing, fmt.key,
     )
-    if supabase_client:
+    if supabase_client and not TEAM_PRIVATE_ARTWORK:
         upload_started = time.perf_counter()
         try:
             url = await asyncio.to_thread(upload_generated_image, mime_type, raw_bytes)
@@ -1444,6 +1455,7 @@ async def health():
         "history_auth_configured": bool(HISTORY_ADMIN_TOKEN),
         # Der Browser zeigt das Zugangstor nur, wenn der Server ein Wort verlangt.
         "team_access_required": bool(TEAM_ACCESS_TOKEN),
+        "weekly_projects": bool(TEAM_WEEKLY_ENABLED and TEAM_ACCESS_TOKEN and supabase_client),
         # Bezieht sich ausschliesslich auf den SERVERSEITIGEN Renderer. Die
         # Bewegtbild-Funktion selbst laeuft seit 01.08.2026 im Browser und ist
         # von diesem Flag unabhaengig — die UI fragt dafuer WebCodecs ab, nicht

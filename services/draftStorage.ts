@@ -1,4 +1,4 @@
-import { AppData, GenerationState } from '../types';
+import { AppData, FlyerSources, GenerationState } from '../types';
 
 const DATABASE_NAME = 'tyrannus-media-local';
 const DATABASE_VERSION = 1;
@@ -13,6 +13,8 @@ export interface SavedDraft {
   step: GenerationState['step'];
   currentProjectId: string | null;
   motionSource: string | null;
+  /** Bilder des Flyer-Schritts. Fehlt in Entwuerfen vor dem Flyer-Schritt. */
+  flyerSources?: FlyerSources | null;
 }
 
 export class DraftValidationError extends Error {
@@ -22,7 +24,7 @@ export class DraftValidationError extends Error {
   }
 }
 
-const STEPS = new Set(['input', 'brainstorm', 'result', 'motion']);
+const STEPS = new Set(['input', 'brainstorm', 'result', 'flyer', 'motion']);
 const RATIOS = new Set(['1:1', '3:4', '4:3', '4:5', '9:16', '16:9']);
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const isStringMap = (value: unknown, allowNull = false) => isRecord(value) && Object.values(value).every(item => typeof item === 'string' || (allowNull && item === null));
@@ -33,6 +35,10 @@ function isSavedDraft(value: unknown): value is SavedDraft {
   if (typeof value.step !== 'string' || !STEPS.has(value.step)) return false;
   if (!(value.currentProjectId === null || typeof value.currentProjectId === 'string')) return false;
   if (!(value.motionSource === null || typeof value.motionSource === 'string')) return false;
+  if (value.flyerSources != null && !(isRecord(value.flyerSources)
+    && typeof value.flyerSources.feed === 'string'
+    && (value.flyerSources.story === null || typeof value.flyerSources.story === 'string')
+    && (value.flyerSources.banner == null || typeof value.flyerSources.banner === 'string'))) return false;
   if (!isRecord(value.data)) return false;
   const data = value.data;
   if (![data.verse, data.theme, data.userVision].every(item => typeof item === 'string')) return false;

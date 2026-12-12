@@ -27,3 +27,37 @@ WICHTIG - STILRICHTUNG (KEINE VIDEOSPIEL-GRAFIK):
 Antworte NUR in JSON. Die Sprache für Title und Description muss DEUTSCH sein.
 Der 'visualPrompt' muss für den Bildgenerator auf ENGLISCH sein. Er muss sehr detailliert den historischen Look beschreiben (z.B. "ancient jerusalem texture", "roman tunic", "dusty atmosphere", "warm cinematic lighting").
 `;
+// ─── Flyer ───────────────────────────────────────────────────────────────────
+// Die zwei woechentlichen Termine, fuer die das Team bisher in Canva nachgebaut
+// hat. `weekday` wie `Date.getDay()`: 0 = Sonntag … 6 = Samstag.
+
+export interface FlyerPreset {
+  id: string;
+  label: string;
+  weekday: number;
+  time: string;
+  /** Fester Titel; ohne Wert bleibt der eingegebene Titel stehen. */
+  title?: string;
+}
+
+export const FLYER_PRESETS: FlyerPreset[] = [
+  { id: 'bibelauslegung', label: 'Bibelauslegung · Do 19 Uhr', weekday: 4, time: '19:00' },
+  { id: 'u21', label: 'U21 Treffen · Mo 18 Uhr', weekday: 1, time: '18:00', title: 'U21 TREFFEN' },
+];
+
+export const FLYER_DEFAULT_ADDRESS = {
+  street: 'Weselerstr. 120',
+  city: '45478 Mülheim an der Ruhr',
+};
+
+/**
+ * Mindestbreiten der Logos laut SvT Brand Guideline, dort in Canva-Einheiten
+ * fuer ein 1080 px breites Design angegeben — hier als Anteil der Breite.
+ */
+export const FLYER_LOGO_MIN_WIDTH: Record<'dach-wortmarke' | 'dach' | 'gestapelt', number> = {
+  'dach-wortmarke': 150 / 1080,
+  gestapelt: 180 / 1080,
+  dach: 80 / 1080,
+};
+export const FLYER_LOGO_MAX_WIDTH = 0.3;
+export const FLYER_LOGO_DEFAULT_WIDTH = 0.11;

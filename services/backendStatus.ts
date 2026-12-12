@@ -24,12 +24,16 @@ export interface BackendInfo {
   status: BackendStatus;
   /** Verlangt der Server ein Zugangswort? `null`, solange er noch nicht geantwortet hat. */
   teamAccessRequired: boolean | null;
+  weeklyProjects: boolean;
+  referenceImagesAllowed: boolean;
 }
 
 export function useBackendStatus(enabled: boolean): BackendInfo {
   const [status, setStatus] = useState<BackendStatus>(enabled ? 'waking' : 'ready');
   const [teamAccessRequired, setTeamAccessRequired] = useState<boolean | null>(enabled ? null : false);
 
+  const [weeklyProjects,setWeeklyProjects] = useState(false);
+  const [referenceImagesAllowed,setReferenceImagesAllowed] = useState(true);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -40,10 +44,12 @@ export function useBackendStatus(enabled: boolean): BackendInfo {
 
     fetch(apiUrl('/api/health'), { signal: controller.signal, cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((body: { api_configured?: boolean; team_access_required?: boolean }) => {
+      .then((body: { api_configured?: boolean; team_access_required?: boolean; weekly_projects?: boolean; reference_image_allowed?: boolean }) => {
         if (!alive) return;
         setStatus(body.api_configured ? 'ready' : 'offline');
         setTeamAccessRequired(Boolean(body.team_access_required));
+        setWeeklyProjects(Boolean(body.weekly_projects));
+        setReferenceImagesAllowed(body.reference_image_allowed !== false);
       })
       .catch(() => {
         if (alive) setStatus('offline');
@@ -57,5 +63,5 @@ export function useBackendStatus(enabled: boolean): BackendInfo {
     };
   }, [enabled]);
 
-  return { status, teamAccessRequired };
+  return { status, teamAccessRequired, weeklyProjects, referenceImagesAllowed };
 }

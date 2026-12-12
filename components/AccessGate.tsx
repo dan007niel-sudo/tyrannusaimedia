@@ -53,18 +53,19 @@ const AccessGate: React.FC<AccessGateProps> = ({ onUnlocked }) => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="access-gate-title"
-      className="svt-surface fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto px-4 py-10 text-black"
+      className="studio-access fixed inset-0 z-[100] overflow-y-auto px-4 py-8 text-black"
     >
+      <div className="studio-access-panel">
       <img
-        src="/brand/schule-von-tyrannus-logo.png"
+        src="/brand/studio/svt-wordmark-black.png"
         alt="Schule von Tyrannus"
-        className="brand-logo mb-10 block h-auto w-[180px] md:w-[240px]"
-        width="884"
-        height="301"
+        className="studio-mark mb-7"
+        width="160"
+        height="104"
       />
 
-      <form onSubmit={handleSubmit} className="w-full max-w-sm">
-        <p className="t-rail text-svt-green">Tyrannus AI Media</p>
+      <form onSubmit={handleSubmit} aria-busy={checking} className="w-full max-w-sm">
+        <p className="t-rail text-svt-green">Medienstudio</p>
         <h1 id="access-gate-title" className="mt-1 text-2xl font-bold tracking-tight">Zugang fürs Team</h1>
         <p className="mt-2 text-sm text-black/65">
           Das Bildstudio ist dem Social-Media-Team vorbehalten, weil jede
@@ -79,6 +80,7 @@ const AccessGate: React.FC<AccessGateProps> = ({ onUnlocked }) => {
           <input
             id="team-token"
             type="password"
+            disabled={checking}
             autoFocus
             autoComplete="current-password"
             value={draft}
@@ -111,6 +113,7 @@ const AccessGate: React.FC<AccessGateProps> = ({ onUnlocked }) => {
       >
         <Eye size={12} aria-hidden="true" /> Nur ansehen: Besucher-Vorschau
       </a>
+      </div>
     </div>
   );
 };

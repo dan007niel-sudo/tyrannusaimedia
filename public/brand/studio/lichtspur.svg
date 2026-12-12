@@ -1,0 +1,21 @@
+<svg viewBox="0 0 840 1080" xmlns="http://www.w3.org/2000/svg" width="840" height="1080">
+<defs>
+ <linearGradient id="stone" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#66756b"/><stop offset="1" stop-color="#10241c"/></linearGradient>
+ <radialGradient id="light" cx=".62" cy=".43" r=".66"><stop stop-color="#ead8b1"/><stop offset=".37" stop-color="#a09276"/><stop offset=".72" stop-color="#45584b"/><stop offset="1" stop-color="#20382c"/></radialGradient>
+ <linearGradient id="lit" x1="0" x2=".95" y1="0" y2="1"><stop stop-color="#1b2f24"/><stop offset=".76" stop-color="#9f8c6f"/><stop offset="1" stop-color="#413b2b"/></linearGradient>
+ <filter id="pat"><feTurbulence type="fractalNoise" baseFrequency=".29" numOctaves="3" seed="12" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+</defs>
+<path fill="url(#light)" d="M0 0h840v1080H0z"/>
+<circle cx="573" cy="429" r="115" fill="#e1cba0" opacity=".77"/>
+<circle cx="573" cy="429" r="147" fill="none" stroke="#f4e3b9" opacity=".28"/>
+<circle cx="573" cy="429" r="175" fill="none" stroke="#e5cfa5" opacity=".20"/>
+<path fill="#405447" d="M0 615L82 582l57 11 107-57 71 52 93 3 91 56 65-10 103-151 171 78v516H0Z"/>
+<path fill="#2c4033" d="M0 631l101-30 91 8 88 60 163-26 80 46 95-35 88-79 134-15v520H0z"/>
+<path fill="url(#stone)" d="M0 188l104 5 103 110-28 85 89 87-115 127-47 190-106 36zm840 201v691H102l96-57 57-80 138-65 95-101 89-92 32-121 168-150z"/>
+<path fill="url(#lit)" d="M840 459l-170 119-36 118-150 102-115 108-158 95-49 79h-32l52-92 150-91 121-117 124-96 33-121 178-155z"/>
+<path fill="#152920" d="M0 782l136-90 76 9 44 38 116 11-40 69-113 70-89 191H0Z"/>
+<path d="M290 1080l177-139 128-135 110-46 135-128" fill="none" stroke="#d6c3a3" stroke-opacity=".5" stroke-width="2"/>
+<path d="M189 1080l85-99 154-91 102-104 128-92 22-101 160-121" fill="none" stroke="#e4cb98" stroke-opacity=".38" stroke-width="2"/>
+<path d="M0 710l108-120 29-112 83-98-44-78-84-90H0" fill="none" stroke="#a9b39a" stroke-opacity=".23"/>
+<path d="M0 0h840v1080H0z" filter="url(#pat)" opacity=".18" style="mix-blend-mode:screen"/>
+</svg>

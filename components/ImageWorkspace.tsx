@@ -1,8 +1,10 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useState } from 'react';
 import { apiUrl } from '../services/apiBase';
 import { AppData } from '../types';
 import { AlertCircle, ChevronLeft, Download, Layout, Monitor, Smartphone, Square } from 'lucide-react';
 import { editImage, extractAppError } from '../services/geminiService';
+import { dataUriToBlob, saveBlob } from '../utils/saveFile';
 import ErrorDisplay, { AppError } from './ErrorDisplay';
 
 interface ImageWorkspaceProps {
@@ -10,28 +12,11 @@ interface ImageWorkspaceProps {
   setData: React.Dispatch<React.SetStateAction<AppData>>;
   onBack: () => void;
   isDemoMode?: boolean;
+  previewTarget?: HTMLDivElement | null;
   /** Zugangswort fehlt/veraltet → App zeigt das Zugangstor. */
   onAccessDenied?: () => void;
-}
-
-function dataUriToBlob(dataUri: string): Blob {
-  const separator = dataUri.indexOf(',');
-  if (separator < 0) throw new Error('Ungültige Bilddaten.');
-
-  const header = dataUri.slice(0, separator);
-  const payload = dataUri.slice(separator + 1);
-  const mimeType = header.match(/^data:([^;,]+)/)?.[1] || 'image/png';
-
-  if (header.includes(';base64')) {
-    const binary = window.atob(payload);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return new Blob([bytes], { type: mimeType });
-  }
-
-  return new Blob([decodeURIComponent(payload)], { type: mimeType });
+  /** Meldet das gerade gezeigte Format — der Flyer-Schritt startet mit genau diesem Bild. */
+  onActiveKeyChange?: (key: string) => void;
 }
 
 /**
@@ -50,7 +35,7 @@ const RailLabel: React.FC<{ index: number; children: React.ReactNode }> = ({ ind
   </p>
 );
 
-const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, isDemoMode = false, onAccessDenied }) => {
+const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, isDemoMode = false, onAccessDenied, onActiveKeyChange, previewTarget }) => {
   // Determine initial view based on what's available
   const availableKeys = Object.keys(data.generatedImages).filter(k => data.generatedImages[k] !== null);
   const [activeKey, setActiveKey] = useState<string>(availableKeys[0] || 'feed');
@@ -76,6 +61,10 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
     }
   }, [availableKeys.join('|'), activeKey]);
 
+  useEffect(() => {
+    onActiveKeyChange?.(activeKey);
+  }, [activeKey, onActiveKeyChange]);
+
   const getDownloadFilename = (mimeType = 'image/png') => {
     const extension = mimeType === 'image/jpeg'
       ? 'jpg'
@@ -87,7 +76,8 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
     return `tyrannus-media-${activeKey}-${Date.now()}.${extension}`;
   };
 
-  const currentDownloadHref = currentImage?.startsWith('https://')
+  const localDemoDownload = isDemoMode && currentImage?.startsWith('/brand/studio/');
+  const currentDownloadHref = localDemoDownload ? currentImage : currentImage?.startsWith('https://')
     ? `${apiUrl('/api/download-image')}?${new URLSearchParams({
         url: currentImage,
         filename: getDownloadFilename(),
@@ -100,32 +90,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
 
     try {
       const blob = dataUriToBlob(currentImage);
-      const file = new File([blob], getDownloadFilename(blob.type), { type: blob.type });
-      const canShareFile = typeof navigator.share === 'function'
-        && typeof navigator.canShare === 'function'
-        && navigator.maxTouchPoints > 0
-        && navigator.canShare({ files: [file] });
-
-      if (canShareFile) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: 'Tyrannus Media Bild',
-          });
-          return;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-        }
-      }
-
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = file.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await saveBlob(blob, getDownloadFilename(blob.type), 'Tyrannus Media Bild');
     } catch {
       setDownloadError('Das Bild konnte nicht gespeichert werden. Bitte versuche es erneut.');
     }
@@ -190,6 +155,8 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
   // Base64-Kette unterscheidet sich zwischen zwei Bildern praktisch immer.
   const imageKey = currentImage ? `${activeKey}-${currentImage.length}-${currentImage.slice(-24)}` : activeKey;
 
+  const mountPreview = (element: React.ReactElement) => previewTarget ? createPortal(element, previewTarget) : element;
+
   return (
     <div className="w-full max-w-[1400px] pb-4">
       {/* Kopf wie auf den anderen Screens. Der Zurueck-Knopf sitzt hier und
@@ -204,13 +171,14 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
           <ChevronLeft size={14} aria-hidden="true" /> Zurück zur Motivwahl
         </button>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <h1 className="t-titel text-[clamp(2.25rem,5vw,3.75rem)] text-black">Dein Bild.</h1>
+          <h1 className="t-titel text-[clamp(2.25rem,5vw,3.75rem)] text-black">Dein Motiv.</h1>
           <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1 text-lg text-black/65">
             <span className="t-untertitel text-sm text-svt-green">{data.verse}</span>
             <span aria-hidden="true" className="text-black/25">·</span>
             <em>{data.theme}</em>
           </p>
         </div>
+        <p className="mt-4 max-w-xl text-sm leading-relaxed text-black/70">Das ist das reine Motiv, noch kein fertiger Flyer. Du kannst es für Canva herunterladen oder hier mit Titel, Termin und Logo gestalten.</p>
       </header>
 
       {(failedKeys.length > 0 || isDemoMode) && (
@@ -238,17 +206,17 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
           )}
           {isDemoMode && (
             <div className="border-l-2 border-svt-sand bg-svt-cream px-5 py-4 text-sm leading-relaxed text-svt-green">
-              Vorschau-Modus: Diese Bilder sind statische Platzhalter. Bearbeitung, Speicherung und KI-Generierung sind deaktiviert.
+              Vorschau-Modus: Du kannst diese Beispielbilder herunterladen und als Flyer gestalten. KI-Bildbearbeitung und Projektspeicherung sind deaktiviert.
             </div>
           )}
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-10">
+      <div className="bildraum-result-grid grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-10">
         {/* Die Buehne. Das eine Mal, an dem die App die volle dunkle Flaeche
             nutzt — die Guideline setzt sie fuer ihre Hoehepunkte ein, und hier
             ist der Hoehepunkt: das fertige Bild. */}
-        <section aria-label="Vorschau" className="svt-deep svt-rise relative flex min-h-[62vh] flex-col overflow-hidden">
+        {mountPreview(<section aria-label="Vorschau" className="bildraum-preview-body svt-deep svt-rise relative flex min-h-[62vh] flex-col overflow-hidden">
           <div className="relative border-b border-white/10">
             <div role="group" aria-label="Format" className="flex items-center gap-1 overflow-x-auto px-3 py-3 md:px-5">
               {availableKeys.map(key => {
@@ -304,9 +272,9 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
               </p>
             )}
           </div>
-        </section>
+        </section>)}
 
-        <aside className="svt-rise space-y-10 lg:sticky lg:top-28">
+        <aside className="bildraum-result-tools svt-rise space-y-10 lg:sticky lg:top-28">
           <div className="space-y-4">
             <RailLabel index={1}>Verfeinern</RailLabel>
             <p className="text-[13px] text-black/55">
@@ -378,7 +346,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
               // Vorher lag hier ein Knopf, der bei fehlendem Bild still nichts tat.
               <p className="text-[13px] text-black/55">Für dieses Format gibt es nichts zu speichern.</p>
             ) : currentDownloadHref ? (
-              <a href={currentDownloadHref} className={DOWNLOAD_CLASS}>
+              <a href={currentDownloadHref} download={localDemoDownload ? getDownloadFilename() : undefined} className={DOWNLOAD_CLASS}>
                 <span className="t-untertitel text-sm">Herunterladen · {activeLabel}</span>
                 <Download size={18} aria-hidden="true" className="transition-transform duration-200 ease-svt-out group-hover:translate-y-0.5" />
               </a>

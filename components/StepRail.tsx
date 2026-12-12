@@ -16,12 +16,13 @@ import React from 'react';
  * voll gezogene Linie, das sichtbare Label und `aria-current="step"`.
  */
 
-export type StepKey = 'input' | 'brainstorm' | 'result' | 'motion';
+export type StepKey = 'input' | 'brainstorm' | 'result' | 'flyer' | 'motion';
 
-export const STEPS: { key: StepKey; label: string }[] = [
+export const STEPS: { key: StepKey; label: string; optional?: boolean }[] = [
   { key: 'input', label: 'Vers' },
   { key: 'brainstorm', label: 'Motiv' },
   { key: 'result', label: 'Bild' },
+  { key: 'flyer', label: 'Flyer', optional: true },
   { key: 'motion', label: 'Bewegung' },
 ];
 
@@ -29,10 +30,12 @@ interface StepTrackProps {
   current: StepKey;
   /** Auf dunkler Flaeche invertieren. */
   tone?: 'light' | 'deep';
+  /** Optionale Schritte, die nicht besucht wurden — nie als „erledigt" zeigen. */
+  skipped?: StepKey[];
 }
 
-/** Die vier Schritte nebeneinander — Kopfzeile der App. */
-export const StepTrack: React.FC<StepTrackProps> = ({ current, tone = 'light' }) => {
+/** Die Schritte nebeneinander — Kopfzeile der App. */
+export const StepTrack: React.FC<StepTrackProps> = ({ current, tone = 'light', skipped = [] }) => {
   const currentIndex = STEPS.findIndex(s => s.key === current);
   const ink = tone === 'deep' ? 'text-svt-cream' : 'text-black';
   const muted = tone === 'deep' ? 'text-svt-cream/45' : 'text-black/55';
@@ -40,19 +43,23 @@ export const StepTrack: React.FC<StepTrackProps> = ({ current, tone = 'light' })
   return (
     <ol className="flex items-center gap-4 md:gap-7" aria-label="Arbeitsschritte">
       {STEPS.map((step, i) => {
-        const state = i < currentIndex ? 'done' : i === currentIndex ? 'active' : 'upcoming';
+        // Ein uebersprungener optionaler Schritt sieht aus wie ein kommender:
+        // gedaempft, Linie leer. Sonst wirkte der Flyer wie Pflicht, die erledigt ist.
+        const passed = i < currentIndex;
+        const state = passed && skipped.includes(step.key) ? 'skipped' : passed ? 'done' : i === currentIndex ? 'active' : 'upcoming';
+        const label = step.optional && state !== 'active' ? `${step.label} (optional)` : step.label;
         return (
           <li
             key={step.key}
             aria-current={state === 'active' ? 'step' : undefined}
-            className={`t-rail flex items-center gap-2 ${state === 'upcoming' ? muted : ink}`}
+            className={`t-rail flex items-center gap-2 ${state === 'upcoming' || state === 'skipped' ? muted : ink}`}
           >
             <span className="tabular">{i + 1}</span>
             {/* Die Haarlinie. Aktiv zieht sie sich beim Wechsel selbst — der
                 `key` erzwingt den Neustart der Animation genau dann. */}
             <span className="relative block h-px w-5 shrink-0 overflow-hidden md:w-8" aria-hidden="true">
               <span className="absolute inset-0 bg-current opacity-25" />
-              {state !== 'upcoming' && (
+              {(state === 'done' || state === 'active') && (
                 <span
                   key={`${step.key}-${state}`}
                   className={`absolute inset-0 bg-current ${state === 'active' ? 'svt-draw' : ''}`}
@@ -60,8 +67,9 @@ export const StepTrack: React.FC<StepTrackProps> = ({ current, tone = 'light' })
               )}
             </span>
             {/* Auf schmalen Bildschirmen nur das aktive Label — sonst bricht
-                die Zeile, und vier Ziffern mit Linien tragen die Info allein. */}
-            <span className={state === 'active' ? '' : 'hidden lg:inline'}>{step.label}</span>
+                die Zeile, und die Ziffern mit Linien tragen die Info allein. */}
+            <span className={state === 'active' ? '' : 'hidden lg:inline'}>{label}</span>
+            {state === 'skipped' && <span className="sr-only"> (übersprungen)</span>}
           </li>
         );
       })}

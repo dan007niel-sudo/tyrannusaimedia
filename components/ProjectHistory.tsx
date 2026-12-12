@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronRight, Clock, KeyRound, Trash2, X } from 'lucide-react';
 import { fetchProjects, fetchProject, deleteProject, ProjectSummary } from '../services/geminiService';
 import { AppData, Metaphor } from '../types';
+import { createDemoAppData } from '../utils/demoMode';
 
 interface ProjectHistoryProps {
   isOpen: boolean;
+  previewOnly?: boolean;
   onClose: () => void;
   onLoadProject: (projectId: string, data: Partial<AppData>, metaphors: Metaphor[]) => void;
 }
@@ -44,11 +46,11 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], [tabin
  * weiter durch die App. Jetzt: `role="dialog"`, Fokus beim Oeffnen hinein und
  * beim Schliessen zurueck auf den ausloesenden Knopf, Tab bleibt in der Leiste.
  */
-const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoadProject }) => {
+const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoadProject, previewOnly = false }) => {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingProject, setLoadingProject] = useState<string | null>(null);
-  const [historyToken, setHistoryToken] = useState(readStoredHistoryToken);
+  const [historyToken, setHistoryToken] = useState(() => previewOnly ? '' : readStoredHistoryToken());
   const [tokenDraft, setTokenDraft] = useState(historyToken);
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -57,7 +59,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !previewOnly) {
       if (historyToken.trim()) {
         loadProjects(historyToken);
       } else {
@@ -233,7 +235,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
       <div
         aria-hidden="true"
         onClick={requestClose}
-        className={`fixed inset-0 z-50 bg-black/40 ${closing ? 'svt-fade-out' : 'svt-fade-in'}`}
+        className={`studio-library-backdrop fixed inset-0 z-50 bg-black/40 ${closing ? 'svt-fade-out' : 'svt-fade-in'}`}
       />
 
       <div
@@ -242,7 +244,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
         aria-modal="true"
         aria-labelledby="history-title"
         onKeyDown={handleKeyDown}
-        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-black bg-svt-paper ${
+        className={`studio-library fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-black bg-svt-paper ${
           closing ? 'svt-drawer-out' : 'svt-drawer-in'
         }`}
       >
@@ -252,7 +254,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
               <Clock size={12} aria-hidden="true" /> Gespeicherte Entwürfe
             </p>
             <h2 id="history-title" className="t-titel mt-3 text-3xl text-black">
-              Historie.
+              Projekte.
             </h2>
           </div>
           <button
@@ -265,6 +267,15 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
           </button>
         </header>
 
+        {previewOnly ? (
+          <div className="studio-library-sample">
+            <p className="studio-kicker"><span /> Fiktives Beispiel</p>
+            <button type="button" className="studio-library-row" onClick={() => { const data = createDemoAppData(); onLoadProject('demo', data, data.metaphors); requestClose(); }}>
+              <img src="/brand/studio/lichtspur.svg" alt="" width="58" height="72" />
+              <span><strong>Erneuerung des Sinnes</strong><small>Römer 12,2 · Motiv vorhanden</small></span><ChevronRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        ) : <>
         <form onSubmit={handleSaveToken} className="border-b border-svt-green/15 bg-white/50 px-6 py-5">
           <label htmlFor="history-token" className="t-rail flex items-center gap-2 text-black/55">
             <KeyRound size={12} aria-hidden="true" />
@@ -381,6 +392,7 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
             </ul>
           )}
         </div>
+        </>}
       </div>
     </>
   );

@@ -165,6 +165,52 @@ export function bannerCropLoss(srcW: number, srcH: number): number {
   return Math.max(0, 1 - Math.min(1, keptHeight / srcH));
 }
 
+/**
+ * Quelle vollstaendig und mittig einpassen, die freien Streifen oben und unten
+ * mit einem Verlauf aus den Randfarben der Quelle fuellen (Begruendung im
+ * Story-Zweig von `buildCanvas`). Gemeinsam genutzt vom Bewegtbild und vom
+ * Flyer-Schritt, damit beide Story-Fassungen gleich aussehen.
+ */
+export function drawWithEdgeFill(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  cw: number,
+  ch: number,
+): void {
+  const probe = document.createElement('canvas');
+  probe.width = 1;
+  probe.height = 16;
+  const pctx = probe.getContext('2d', { willReadFrequently: true })!;
+  pctx.drawImage(source, 0, 0, 1, 16);
+  const px = pctx.getImageData(0, 0, 1, 16).data;
+  probe.width = probe.height = 0;
+  const rgb = (i: number, k = 1) =>
+    `rgb(${Math.round(px[i * 4] * k)},${Math.round(px[i * 4 + 1] * k)},${Math.round(px[i * 4 + 2] * k)})`;
+
+  const fitScale = Math.min(cw / srcW, ch / srcH);
+  const fw = srcW * fitScale;
+  const fh = srcH * fitScale;
+  const top = (ch - fh) / 2;
+
+  // Oberer Streifen: von abgedunkelt am Bildrand zur Randfarbe des Flyers.
+  const gTop = ctx.createLinearGradient(0, 0, 0, top + 2);
+  gTop.addColorStop(0, rgb(0, 0.45));
+  gTop.addColorStop(1, rgb(0, 0.95));
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, cw, Math.ceil(top) + 2);
+
+  // Unterer Streifen: spiegelbildlich.
+  const gBot = ctx.createLinearGradient(0, top + fh - 2, 0, ch);
+  gBot.addColorStop(0, rgb(15, 0.95));
+  gBot.addColorStop(1, rgb(15, 0.45));
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, Math.floor(top + fh) - 2, cw, ch - Math.floor(top + fh) + 2);
+
+  ctx.drawImage(source, (cw - fw) / 2, top, fw, fh);
+}
+
 // ─── Standbild pro Format ────────────────────────────────────────────────────
 
 /**
@@ -208,35 +254,7 @@ function buildCanvas(
     //
     // Der Verlauf kann diesen Fehler nicht machen und passt zum Brand-Prinzip
     // „Reduktion auf das Wesentliche" besser als ein matschiges Duplikat.
-    const probe = document.createElement('canvas');
-    probe.width = 1;
-    probe.height = 16;
-    const pctx = probe.getContext('2d', { willReadFrequently: true })!;
-    pctx.drawImage(source, 0, 0, 1, 16);
-    const px = pctx.getImageData(0, 0, 1, 16).data;
-    const rgb = (i: number, k = 1) =>
-      `rgb(${Math.round(px[i * 4] * k)},${Math.round(px[i * 4 + 1] * k)},${Math.round(px[i * 4 + 2] * k)})`;
-
-    const fitScale = Math.min(cw / srcW, ch / srcH);
-    const fw = srcW * fitScale;
-    const fh = srcH * fitScale;
-    const top = (ch - fh) / 2;
-
-    // Oberer Streifen: von abgedunkelt am Bildrand zur Randfarbe des Flyers.
-    const gTop = ctx.createLinearGradient(0, 0, 0, top + 2);
-    gTop.addColorStop(0, rgb(0, 0.45));
-    gTop.addColorStop(1, rgb(0, 0.95));
-    ctx.fillStyle = gTop;
-    ctx.fillRect(0, 0, cw, Math.ceil(top) + 2);
-
-    // Unterer Streifen: spiegelbildlich.
-    const gBot = ctx.createLinearGradient(0, top + fh - 2, 0, ch);
-    gBot.addColorStop(0, rgb(15, 0.95));
-    gBot.addColorStop(1, rgb(15, 0.45));
-    ctx.fillStyle = gBot;
-    ctx.fillRect(0, Math.floor(top + fh) - 2, cw, ch - Math.floor(top + fh) + 2);
-
-    ctx.drawImage(source, (cw - fw) / 2, top, fw, fh);
+    drawWithEdgeFill(ctx, source, srcW, srcH, cw, ch);
   } else if (fmt === 'banner') {
     // Volle Breite behalten, Hoehe beschneiden; bannerOffset 0..1 schiebt den
     // Ausschnitt vertikal.

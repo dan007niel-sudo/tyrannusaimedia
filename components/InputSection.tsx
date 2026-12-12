@@ -10,6 +10,7 @@ interface InputSectionProps {
   onNext: () => void;
   isLoading: boolean;
   isDemoMode?: boolean;
+  referenceAllowed?: boolean;
 }
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -58,7 +59,7 @@ const LineField: React.FC<LineFieldProps> = ({ id, label, value, placeholder, on
   </div>
 );
 
-const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLoading, isDemoMode = false }) => {
+const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLoading, isDemoMode = false, referenceAllowed = true }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -68,7 +69,7 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
   const canSubmit = Boolean(data.verse.trim() && data.theme.trim());
 
   const loadFile = (file: File, resetInput?: () => void) => {
-    if (!file) return;
+    if (!file || !referenceAllowed) return;
 
     if (!ALLOWED_TYPES.includes(file.type)) {
       setUploadError('Bitte JPG, PNG oder WebP verwenden.');
@@ -114,22 +115,9 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
 
   return (
     <div className="w-full max-w-5xl pb-8">
-      {/* Oeffner nach dem Muster der Guideline: sehr grosser, zweizeiliger
-          Titel, buendig links. Die Vision steht darunter so, wie die Marke sie
-          selbst setzt — mit kursiver Betonung auf dem Verb. */}
-      <header className="svt-stagger mb-14 md:mb-20">
-        <p className="t-rail text-svt-green">Bildstudio · Schule von Tyrannus</p>
-        {/* Das explizite Leerzeichen vor <br /> ist Absicht: ohne es liest ein
-            Screenreader „Verszum" — JSX verschluckt den Umbruch zwischen Text
-            und Element, und <br /> selbst traegt keinen Wortabstand. */}
-        <h1 className="t-titel mt-6 text-[clamp(2.9rem,8.5vw,6.75rem)] text-black">
-          Vom Vers{' '}
-          <br />
-          zum Bild.
-        </h1>
-        <p className="mt-7 max-w-xl text-lg leading-relaxed text-black/65 md:text-xl">
-          Gott <em>begegnen</em>. Jesus <em>lieben</em>. Erweckung <em>leben</em>.
-        </p>
+      <header className="studio-work-heading svt-stagger">
+        <p className="studio-kicker"><span /> 01 / Briefing</p>
+        <h2 className="t-titel">Thema klären.</h2>
       </header>
 
       <div className="svt-stagger space-y-12 md:space-y-16">
@@ -158,15 +146,16 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
           </div>
         </RailSection>
 
+        <div className="bildraum-input-options">
         <RailSection index={2} label="Bildidee">
           <label htmlFor="vision" className="t-rail text-black/55">
-            Konkrete Elemente <span className="font-normal normal-case tracking-normal text-black/60">— optional</span>
+            Bildidee <span className="font-normal normal-case tracking-normal text-black/60">— optional</span>
           </label>
           <textarea
             id="vision"
             value={data.userVision}
             onChange={e => setData(prev => ({ ...prev, userVision: e.target.value }))}
-            rows={4}
+            rows={2}
             placeholder="Ein alter Olivenbaum im Sturm. Goldene Risse im Beton. Moderne Architektur bei Nacht."
             className="mt-3 w-full resize-none rounded-none border border-svt-green/20 bg-white/70 p-4 text-lg font-light leading-relaxed text-black outline-none transition-colors duration-200 placeholder:text-black/55 focus:border-svt-green md:p-5"
           />
@@ -177,6 +166,7 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
               es keine Pfeiltasten-Steuerung, und es bleibt korrekt. Die
               Haarlinien zwischen den Feldern entstehen aus `gap-px` auf
               gruenem Grund — keine zusaetzlichen Rahmen noetig. */}
+          <p className="bildraum-field-label">Bildstil <span>· optional, Standard ist Klassisch</span></p>
           <div role="group" aria-label="Stilrichtung" className="grid grid-cols-2 gap-px border border-svt-green/25 bg-svt-green/25">
             {STYLE_OPTIONS.map(opt => {
               const on = data.styleMode === opt.key;
@@ -203,7 +193,9 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
             Referenzbild <span className="font-normal normal-case tracking-normal text-black/60">— optional</span>
           </p>
 
-          {!data.referenceImage ? (
+          {!referenceAllowed ? (
+            <p className="bildraum-reference-disabled">Im echten Test nicht verfügbar. Lass das Referenzbild einfach weg.</p>
+          ) : !data.referenceImage ? (
             // Ein echtes <label> statt <div onClick>: per Tastatur erreichbar,
             // oeffnet den Dateidialog von selbst und traegt den Fokusrahmen.
             <label
@@ -211,7 +203,7 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
               onDragOver={e => { e.preventDefault(); setDragActive(true); }}
               onDragLeave={() => setDragActive(false)}
               onDrop={handleDrop}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-3 border border-dashed px-6 py-10 text-center transition-colors duration-200 focus-within:border-svt-green ${
+              className={`flex cursor-pointer flex-col items-center justify-center gap-1 border border-dashed px-3 py-2 text-center transition-colors duration-200 focus-within:border-svt-green ${
                 dragActive ? 'border-svt-green bg-svt-cream' : 'border-svt-sage hover:border-svt-green hover:bg-white/60'
               }`}
             >
@@ -254,6 +246,8 @@ const InputSection: React.FC<InputSectionProps> = ({ data, setData, onNext, isLo
             </p>
           )}
         </RailSection>
+
+        </div>
 
         <div className="border-t border-svt-green/15 pt-8 md:pt-10">
           {/* Buendig mit der Inhaltsspalte, nicht mit der Label-Spalte. */}

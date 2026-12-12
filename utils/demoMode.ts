@@ -11,7 +11,7 @@ export const DEMO_METAPHORS: Metaphor[] = [
     id: "demo-renewed-mind",
     title: "Der erneuerte Blick",
     description:
-      "Eine ruhige Bildmetapher für Transformation: alte Gedankenmuster werden abgelegt, während Gottes Wahrheit den Blick neu ausrichtet.",
+      "Eine Person steht vor einem Spiegel im Morgenlicht. Im Vordergrund lösen sich Papierstücke auf, während der Spiegel den Blick bündelt. Das steht für den erneuerten Blick aus Römer 12,2.",
     visualPrompt:
       "A cinematic editorial photograph of a person standing before a softly lit mirror, fragmented paper notes dissolving into warm morning light, symbolic of renewed thinking and spiritual transformation, elegant natural textures, realistic lighting.",
   },
@@ -19,7 +19,7 @@ export const DEMO_METAPHORS: Metaphor[] = [
     id: "demo-living-stone",
     title: "Lebendige Steine",
     description:
-      "Ein Motiv für Gemeinschaft und Aufbau: einzelne Steine werden zu einem tragfähigen Haus, nicht durch Uniformität, sondern durch Verbundenheit.",
+      "Verschieden geformte Steine bilden gemeinsam einen Bogen. Warmes Licht zeichnet die Fugen nach. Das Motiv zeigt, wie Unterschiedliches zusammen etwas Tragfähiges ergibt.",
     visualPrompt:
       "A realistic editorial scene of diverse natural stones arranged into a growing architectural form, golden seams of light between them, symbolizing unity, service, and spiritual formation, cinematic depth of field.",
   },
@@ -27,13 +27,13 @@ export const DEMO_METAPHORS: Metaphor[] = [
     id: "demo-water-in-desert",
     title: "Wasser in der Wüstenstadt",
     description:
-      "Eine starke visuelle Richtung für Hoffnung: mitten in trockener Umgebung bricht Leben hervor, klar, hell und nicht kitschig.",
+      "Wasser fließt durch einen trockenen Innenhof. An der Lichtkante wächst ein kleiner grüner Trieb. Das setzt ein ruhiges Zeichen für Hoffnung und Neubeginn.",
     visualPrompt:
       "A modern cinematic photograph of clear water flowing through a dry urban courtyard, green life emerging subtly from cracks in stone, hopeful but restrained, editorial composition, natural light.",
   },
 ];
 
-function demoSvg(title: string, subtitle: string, width: number, height: number): string {
+function previousDemoSvg(title: string, subtitle: string, width: number, height: number): string {
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       <defs>
@@ -60,9 +60,9 @@ function demoSvg(title: string, subtitle: string, width: number, height: number)
 
 export function createDemoImages(): GeneratedImages {
   return {
-    feed: demoSvg("Feed-Konzept", "4:5 Vorschau ohne KI-Generierung", 960, 1200),
-    story: demoSvg("Story-Konzept", "9:16 Vorschau ohne KI-Generierung", 900, 1600),
-    banner: demoSvg("Banner-Konzept", "16:9 Vorschau ohne KI-Generierung", 1600, 900),
+    feed: previousDemoSvg("Feed-Konzept", "4:5 Vorschau ohne KI-Generierung", 960, 1200),
+    story: previousDemoSvg("Story-Konzept", "9:16 Vorschau ohne KI-Generierung", 900, 1600),
+    banner: previousDemoSvg("Banner-Konzept", "16:9 Vorschau ohne KI-Generierung", 1600, 900),
   };
 }
 
@@ -71,6 +71,7 @@ export function createDemoAppData(): AppData {
     verse: "Römer 12,2",
     theme: "Erneuerung des Sinnes",
     userVision: "Editorialer Social-Media-Post für ein Medien-Team.",
+    flyer: undefined,
     referenceImage: null,
     styleMode: "modern",
     metaphors: DEMO_METAPHORS,

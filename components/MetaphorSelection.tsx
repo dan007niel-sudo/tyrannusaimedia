@@ -33,6 +33,13 @@ const CUSTOM_RATIOS: { value: AspectRatio; label: string }[] = [
   { value: '9:16', label: '9:16 · Vertikal' },
 ];
 
+const firstSentence = (text: string) => {
+  if (typeof Intl.Segmenter === 'function') {
+    return Array.from(new Intl.Segmenter('de', { granularity: 'sentence' }).segment(text))[0]?.segment.trim() ?? text;
+  }
+  return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
+};
+
 const MetaphorSelection: React.FC<MetaphorSelectionProps> = ({ data, setData, onGenerate, onBack, isLoading, isDemoMode = false }) => {
   const handleSelect = (id: string) => setData(prev => ({ ...prev, selectedMetaphorId: id }));
 
@@ -87,9 +94,11 @@ const MetaphorSelection: React.FC<MetaphorSelectionProps> = ({ data, setData, on
         ) : null}
 
         <RailSection index={1} label="Motiv">
+          <p className="mb-4 text-sm leading-relaxed text-black/65">Das sind Bildideen für deinen Flyer, keine fertigen Flyer. Wähle eine Idee aus. Danach entsteht zunächst das Motiv ohne Titel, Termin oder Logo.</p>
           <div className="grid gap-4 lg:grid-cols-3">
             {data.metaphors.map((m, i) => {
               const on = data.selectedMetaphorId === m.id;
+              const short = firstSentence(m.description);
               return (
                 // Die Karte ist ein <article> mit einem echten <button> darin —
                 // nicht selbst klickbar. Sonst waere das Aufklappen darunter ein
@@ -127,21 +136,22 @@ const MetaphorSelection: React.FC<MetaphorSelectionProps> = ({ data, setData, on
                       </span>
                     </span>
                     <span className="t-untertitel mt-6 text-base leading-snug md:text-lg">{m.title}</span>{' '}
-                    <span className={`mt-3 text-[15px] leading-relaxed ${on ? 'text-svt-cream/80' : 'text-black/65'}`}>{m.description}</span>
+                    <span className={`mt-3 text-[15px] leading-relaxed ${on ? 'text-svt-cream/80' : 'text-black/65'}`}>{short}</span>
                   </button>
 
                   {/* Die englische Bildbeschreibung ist Werkzeug, nicht Inhalt —
                       zum Aufklappen, statt jede Karte damit zu fuellen. */}
-                  <details className={`group/prompt border-t px-6 py-4 md:px-7 ${on ? 'border-svt-cream/15' : 'border-svt-green/15'}`}>
+                  <details className={`group/prompt border-t px-6 py-1 md:px-7 ${on ? 'border-svt-cream/15' : 'border-svt-green/15'}`}>
                     <summary
-                      className={`t-rail flex min-h-[28px] cursor-pointer list-none items-center justify-between ${
+                      className={`t-rail flex min-h-[44px] cursor-pointer list-none items-center justify-between ${
                         on ? 'text-svt-cream/60 hover:text-svt-cream' : 'text-black/60 hover:text-black'
                       }`}
                     >
-                      KI-Bildbeschreibung
+                      Bilddetails ansehen
                       <ChevronDown size={14} aria-hidden="true" className="transition-transform duration-200 ease-svt-out group-open/prompt:rotate-180" />
                     </summary>
-                    <p className={`mt-3 font-mono text-[12px] leading-relaxed ${on ? 'text-svt-cream/70' : 'text-black/55'}`}>{m.visualPrompt}</p>
+                    <p className={`mb-2 mt-1 text-[14px] leading-relaxed ${on ? 'text-svt-cream/90' : 'text-black/75'}`}>{m.description}</p>
+                    <p className={`mb-3 text-[12px] leading-relaxed ${on ? 'text-svt-cream/75' : 'text-black/65'}`} lang="en"><span lang="de" className="font-bold">Bildvorgabe für die KI: </span>{m.visualPrompt}</p>
                   </details>
                 </article>
               );
@@ -149,6 +159,9 @@ const MetaphorSelection: React.FC<MetaphorSelectionProps> = ({ data, setData, on
           </div>
         </RailSection>
 
+        <details className="bildraum-advanced">
+          <summary>Auflösung und Formate ändern</summary>
+          <div className="bildraum-advanced-fields">
         <RailSection index={2} label="Auflösung">
           <div role="group" aria-label="Auflösung" className="grid max-w-md grid-cols-3 gap-px border border-svt-green/25 bg-svt-green/25">
             {RESOLUTIONS.map(size => {
@@ -233,6 +246,9 @@ const MetaphorSelection: React.FC<MetaphorSelectionProps> = ({ data, setData, on
             </div>
           </div>
         </RailSection>
+
+          </div>
+        </details>
 
         <div className="border-t border-svt-green/15 pt-8 md:pt-10">
           <div className="md:ml-[calc(var(--rail)_+_2.5rem)]">

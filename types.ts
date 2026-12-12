@@ -23,7 +23,7 @@ export interface GeneratedImageErrors {
 }
 
 export interface GenerationState {
-  step: 'input' | 'brainstorm' | 'result' | 'motion';
+  step: 'input' | 'brainstorm' | 'result' | 'flyer' | 'motion';
   isGenerating: boolean;
   error: string | null;
 }
@@ -69,6 +69,44 @@ export interface MotionSettings {
   bannerOffset: number;
 }
 
+// ─── Flyer (Titel, Termin, Adresse auf dem KI-Bild) ──────────────────────────
+
+export type FlyerTitleStyle = 'brand' | 'highlight' | 'serif';
+export type FlyerLogo = 'dach-wortmarke' | 'dach' | 'gestapelt' | 'none';
+
+export interface FlyerSpec {
+  title: string;
+  subtitle: string;
+  /** ISO `yyyy-mm-dd`. */
+  date: string;
+  /** `HH:MM`. */
+  time: string;
+  street: string;
+  city: string;
+  /** brand = Montserrat Bold (Guideline-Titel), highlight = Bebas Neue, serif = Lora. */
+  style: FlyerTitleStyle;
+  tone: 'auto' | 'light' | 'dark';
+  logo: FlyerLogo;
+  /** Logobreite als Anteil der Flyerbreite (Banner: der Hoehe). */
+  logoWidth: number;
+  logoPosition: 'center' | 'left' | 'right';
+  /** `auto` = groesste passende Schrift; Zahl = 50–100 % davon. */
+  titleSize: 'auto' | number;
+  titlePosition: 'top' | 'middle' | 'bottom';
+  /** Optional: 0–100 zwischen Logo-Schutzzone und Fußzeile. */
+  titleVertical?: number;
+  footerCase: 'upper' | 'normal';
+  footerSize: 's' | 'm' | 'l';
+}
+
+/** Ausgangsbilder des Flyer-Schritts; `story`/`banner` nur, wenn ein eigenes Bild in diesem Format existiert. */
+export interface FlyerSources {
+  feed: string;
+  story: string | null;
+  /** Fehlt in Entwuerfen vor dem Banner-Export. */
+  banner?: string | null;
+}
+
 export interface AppData {
   verse: string;
   theme: string;
@@ -89,4 +127,6 @@ export interface AppData {
     custom: boolean; // Custom toggle
   };
   customRatio: AspectRatio; // The specific ratio for 'custom'
+  /** Zuletzt eingestellter Flyer. Fehlt in aelteren Entwuerfen. */
+  flyer?: FlyerSpec;
 }

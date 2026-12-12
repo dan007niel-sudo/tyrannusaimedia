@@ -1,51 +1,41 @@
-import React, { Suspense, lazy, useState, useCallback, useEffect, useRef } from 'react';
-import { AppData, GenerationState, AspectRatio, Metaphor } from './types';
+import React, { Suspense, lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { AppData, GenerationState, AspectRatio, Metaphor, FlyerSources } from './types';
 import InputSection from './components/InputSection';
 import MetaphorSelection from './components/MetaphorSelection';
 import ImageWorkspace from './components/ImageWorkspace';
 import ErrorDisplay, { AppError } from './components/ErrorDisplay';
 import CreditStatusBanner from './components/CreditStatusBanner';
 import DraftControls, { DraftSaveState } from './components/DraftControls';
-import { StepTrack } from './components/StepRail';
-import { BackendStatus, useBackendStatus } from './services/backendStatus';
+import { useBackendStatus } from './services/backendStatus';
 import { generateMetaphors, generateMultiFormatImages, extractAppError } from './services/geminiService';
-import { Clock, CreditCard, Eye, Film } from 'lucide-react';
+import { Film, LayoutTemplate } from 'lucide-react';
+import { WorkflowNav } from './components/WorkflowNav';
+import { briefingKey, imageKey, restoredMarks, WorkStep, WorkflowMarks } from './utils/workflowSteps';
+import { BildraumFrame } from './components/BildraumFrame';
+import { StudioNavigation, StudioOverview, StudioStatus, StudioView } from './components/StudioShell';
 import { createDemoAppData, createDemoImages, DEMO_METAPHORS, isDemoMode } from './utils/demoMode';
 import { deleteDraft, DraftValidationError, loadDraft, saveDraft, SavedDraft } from './services/draftStorage';
 import AccessGate from './components/AccessGate';
 import { readTeamToken, writeTeamToken } from './services/teamAccess';
+import TeamWeeklyProjects from './components/TeamWeeklyProjects';
+import { saveWeekly, WeeklyError, openWeekly, WeeklyRef } from './services/teamWeekly';
+type TeamBoundData = AppData & { teamWeekly?: WeeklyRef; workflowMarks?: WorkflowMarks };
+import { normalizeFlyerSpec, resetFlyerContent } from './utils/flyer';
 
 // Selten gebrauchte Teile laden erst bei Bedarf: Bewegtbild (Renderer +
 // mp4-muxer), Historie und Reserveverwaltung. Das Startbundle bleibt schlank.
 const MotionWorkspace = lazy(() => import('./components/MotionWorkspace'));
+const FlyerWorkspace = lazy(() => import('./components/FlyerWorkspace'));
 const ProjectHistory = lazy(() => import('./components/ProjectHistory'));
 const CreditAdmin = lazy(() => import('./components/CreditAdmin'));
-
-// ─── Schule von Tyrannus Logo ────────────────────────────────────────────────
-
-const TyrannusLogo = () => (
-  <img
-    src="/brand/schule-von-tyrannus-logo.png"
-    alt="Schule von Tyrannus"
-    className="brand-logo block h-auto w-[156px] md:w-[214px]"
-    width="884"
-    height="301"
-  />
-);
-
-// Kurz gehalten: auf 375 px teilt sich die Kopfzeile Logo, Historie und Status.
-const STATUS_LABEL: Record<BackendStatus, string> = {
-  waking: 'Startet',
-  ready: 'Bereit',
-  offline: 'Offline',
-};
 
 // ─── Main Application ────────────────────────────────────────────────────────
 
 const App: React.FC = () => {
   const demoMode = isDemoMode();
   // In der Vorschau wird nichts aufgerufen — also auch nichts geweckt.
-  const { status: backendStatus, teamAccessRequired } = useBackendStatus(!demoMode);
+  const { status: backendStatus, teamAccessRequired, weeklyProjects, referenceImagesAllowed } = useBackendStatus(!demoMode);
+  const canUseReference = referenceImagesAllowed;
   // Zugangstor: nur, wenn der Server ein Wort verlangt und noch keins vorliegt
   // (oder er ein Wort abgelehnt hat).
   const [hasTeamToken, setHasTeamToken] = useState(() => Boolean(readTeamToken()));
@@ -56,8 +46,13 @@ const App: React.FC = () => {
     setHasTeamToken(false);
     setAccessDenied(true);
   }, []);
-  const [data, setData] = useState<AppData>(() => demoMode
-    ? createDemoAppData()
+  const [data, setData] = useState<TeamBoundData>(() => demoMode
+    ? (() => {
+      const fixture = createDemoAppData();
+      return new URLSearchParams(location.search).get('step') === 'result'
+        ? {...fixture,workflowMarks:restoredMarks(fixture)}
+        : {...fixture,metaphors:[],selectedMetaphorId:null,generatedImages:{}};
+    })()
     : {
       verse: '',
       theme: '',
@@ -79,11 +74,30 @@ const App: React.FC = () => {
       customRatio: '1:1',
     });
 
+  const currentBriefingKey = useMemo(() => briefingKey(data), [data.verse,data.theme,data.userVision,data.styleMode,data.referenceImage]);
+  const currentImageKey = imageKey(currentBriefingKey,data.selectedMetaphorId,data);
+  const canOpenMotifs = Boolean(data.metaphors.length && data.workflowMarks?.briefing === currentBriefingKey);
+  const hasImages = Object.values(data.generatedImages).some(Boolean);
+  const canOpenResult = hasImages && data.workflowMarks?.image === currentImageKey && (canOpenMotifs || !data.metaphors.length);
+  const motionBack = useRef<WorkStep>('input');
+
+  const [studioView, setStudioView] = useState<'overview' | 'work'>(() => new URLSearchParams(location.search).get('view') === 'overview' ? 'overview' : 'work');
+  const demoLibrary = demoMode && import.meta.env.VITE_STUDIO_LOCAL_PREVIEW === '1';
+
   const [state, setState] = useState<GenerationState>({
-    step: demoMode ? 'result' : 'input',
+    step: demoMode && new URLSearchParams(location.search).get('step') === 'result' ? 'result' : 'input',
     isGenerating: false,
     error: null,
   });
+
+  // A new work surface always starts at its top, including after an export.
+  const navigationRef = useRef(studioView + ':' + state.step);
+  useEffect(() => {
+    const next = studioView + ':' + state.step;
+    if (navigationRef.current === next) return;
+    navigationRef.current = next;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [studioView, state.step]);
 
   // Structured error state
   const [appError, setAppError] = useState<AppError | null>(null);
@@ -92,7 +106,18 @@ const App: React.FC = () => {
   const lastActionRef = useRef<'brainstorm' | 'generate' | null>(null);
 
   // Project history panel
+  const [previewTarget, attachPreview] = useState<HTMLDivElement | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [weeksOpen, setWeeksOpen] = useState(false);
+  const [weeklySaving, setWeeklySaving] = useState(false);
+  const [weeklyFeedback, setWeeklyFeedback] = useState('');
+  const pendingWeeklyId = useRef<string|null>(null);
+  const weeklyAuthError = useCallback((err: unknown) => {
+    if (err instanceof WeeklyError && err.status === 401) {
+      setWeeksOpen(false);
+      requireAccess();
+    }
+  },[requireAccess]);
   const [creditAdminOpen, setCreditAdminOpen] = useState(false);
 
   // Current project ID (from Supabase)
@@ -102,6 +127,16 @@ const App: React.FC = () => {
   // erzeugten Bild oder aus einem eigenen Upload — der zweite Fall ist der
   // haeufigere: der Flyer existiert meist schon.
   const [motionSource, setMotionSource] = useState<string | null>(null);
+
+  // Bilder fuer den Flyer-Schritt: das Feed-Bild als Grundlage (fehlt es, das
+  // im Bild-Schritt gezeigte Format, auf 4:5 beschnitten), dazu die eigene
+  // Story, falls eine erzeugt wurde.
+  const [flyerSources, setFlyerSources] = useState<FlyerSources | null>(null);
+  const [resultKey, setResultKey] = useState<string>('feed');
+  // Aeltere Entwuerfe haben kein `flyer`; die Startwerte (naechster Donnerstag,
+  // Titel aus dem Thema) entstehen dann hier und werden beim ersten Aendern
+  // gespeichert. Memo, damit die Vorschau nicht bei jedem Rendern neu zeichnet.
+  const flyerSpec = useMemo(() => normalizeFlyerSpec(data.flyer, data.theme), [data.flyer, data.theme]);
 
   // Large reference/generated images belong in IndexedDB, not localStorage.
   // An existing draft is never loaded automatically: reload must not repeat a
@@ -136,13 +171,13 @@ const App: React.FC = () => {
     setDraftSaveState('saving');
     setDraftError(null);
     try {
-      await saveDraft({ data, step: state.step, currentProjectId, motionSource });
+      await saveDraft({ data, step: state.step, currentProjectId, motionSource, flyerSources });
       setDraftSaveState('saved');
     } catch {
       setDraftSaveState('error');
       setDraftError('Entwurf konnte nicht lokal gespeichert werden. Bitte Browser-Speicher prüfen.');
     }
-  }, [data, state.step, currentProjectId, motionSource, demoMode, draftReady]);
+  }, [data, state.step, currentProjectId, motionSource, flyerSources, demoMode, draftReady]);
 
   useEffect(() => {
     if (demoMode || !draftReady || existingDraft) return;
@@ -154,14 +189,20 @@ const App: React.FC = () => {
     setDraftSaveState('saving');
     const timeout = window.setTimeout(saveCurrentDraft, 700);
     return () => window.clearTimeout(timeout);
-  }, [data, state.step, currentProjectId, motionSource, demoMode, draftReady, existingDraft, saveCurrentDraft]);
+  }, [data, state.step, currentProjectId, motionSource, flyerSources, demoMode, draftReady, existingDraft, saveCurrentDraft]);
 
   const restoreExistingDraft = () => {
     if (!existingDraft) return;
-    setData({ ...existingDraft.data, editPrompts: existingDraft.data.editPrompts ?? {} });
+    const old = existingDraft.data as TeamBoundData;
+    const restored = { ...old, referenceImage: canUseReference ? old.referenceImage : null, editPrompts: old.editPrompts ?? {} };
+    setData({ ...restored, workflowMarks: old.referenceImage && !canUseReference || !old.workflowMarks ? restoredMarks(restored) : old.workflowMarks });
     setCurrentProjectId(existingDraft.currentProjectId);
     setMotionSource(existingDraft.motionSource);
-    setState({ step: existingDraft.step, isGenerating: false, error: null });
+    // Entwuerfe vor dem Flyer-Schritt haben keine Flyer-Bilder.
+    const restoredFlyerSources = existingDraft.flyerSources ?? null;
+    setFlyerSources(restoredFlyerSources);
+    const step = existingDraft.step === 'flyer' && !restoredFlyerSources ? 'result' : existingDraft.step;
+    setState({ step, isGenerating: false, error: null });
     setExistingDraft(null);
     setDraftReady(true);
     setDraftError(null);
@@ -183,9 +224,18 @@ const App: React.FC = () => {
   };
 
   const openMotion = (source: string | null) => {
+    motionBack.current = state.step === 'motion' ? 'input' : state.step;
+    setStudioView('work');
     setMotionSource(source);
     clearError();
     setState(prev => ({ ...prev, step: 'motion' }));
+  };
+
+  const openFlyer = (sources: FlyerSources) => {
+    setStudioView('work');
+    setFlyerSources(sources);
+    clearError();
+    setState(prev => ({ ...prev, step: 'flyer' }));
   };
 
   // ─── Error Handling ──────────────────────────────────────────────────────
@@ -215,13 +265,22 @@ const App: React.FC = () => {
   // ─── Load Project from History ────────────────────────────────────────────
 
   const handleLoadProject = (projectId: string, partialData: Partial<AppData>, metaphors: Metaphor[]) => {
-    setData(prev => ({
+    setStudioView('work');
+    pendingWeeklyId.current = null;
+    setWeeklyFeedback('');
+    setData(prev => { const loaded: TeamBoundData = ({
       ...prev,
       ...partialData,
+      teamWeekly: undefined,
       metaphors,
       selectedMetaphorId: metaphors.length > 0 ? metaphors[0].id : null,
       generatedImageErrors: {},
-    }));
+      // Anderes Projekt: der Flyer des vorigen gehoert nicht dazu.
+      flyer: undefined,
+      referenceImage: null,
+      generatedImages: partialData.generatedImages ?? {},
+    }); return {...loaded,workflowMarks:restoredMarks(loaded)}; });
+    setFlyerSources(null);
     setCurrentProjectId(projectId);
 
     // If there are images, go to result; if metaphors, go to brainstorm
@@ -235,10 +294,52 @@ const App: React.FC = () => {
     clearError();
   };
 
+  const handleWeeklyResume = ({project,images}: Awaited<ReturnType<typeof openWeekly>>) => {
+    pendingWeeklyId.current = null;
+    setWeeksOpen(false);
+    setWeeklyFeedback('');
+    clearError();
+    setMotionSource(null);
+    setCurrentProjectId(null); // Team-ID is never sent to the admin history.
+    setStudioView('work');
+    setResultKey('feed');
+    const base = images.feed || Object.values(images).find(Boolean);
+    const layout = project.flyer ? normalizeFlyerSpec(project.flyer, project.theme) : undefined;
+    const workflow = layout && base ? 'flyer' : base ? 'result' : project.motif ? 'brainstorm' : 'input';
+    setFlyerSources(workflow === 'flyer' && base ? { feed:base, story:images.story ?? null, banner:images.banner ?? null } : null);
+    setData(prev => { const loaded: TeamBoundData = ({
+      ...prev,
+      teamWeekly: { id:project.id,revision:project.revision,week_start:project.week_start,image_assets:project.image_assets },
+      verse: project.verse, theme: project.theme, userVision: project.vision,
+      styleMode: project.style, flyer: layout,
+      metaphors: project.motif ? [project.motif] : [],
+      selectedMetaphorId: project.motif?.id ?? null,
+      referenceImage:null, editPrompts:{}, generatedImages:images, generatedImageErrors:{},
+    }); return {...loaded,workflowMarks:restoredMarks(loaded)}; });
+    setState({step:workflow,isGenerating:false,error:null});
+    window.scrollTo(0,0);
+  };
+  const saveTeamWork = async () => {
+    if (weeklySaving || !data.verse.trim() || !data.theme.trim()) return;
+    if (!pendingWeeklyId.current) pendingWeeklyId.current = window.crypto.randomUUID();
+    setWeeklySaving(true); setWeeklyFeedback('');
+    const previous = data.teamWeekly;
+    try {
+      const explicitLayout = data.flyer ? { ...flyerSpec } : null;
+      const ref = await saveWeekly(previous?.id ?? pendingWeeklyId.current, previous?.revision ?? 0, data, explicitLayout);
+      setData(curr => ({...curr,teamWeekly:ref}));
+      setWeeklyFeedback('Im Wochenverlauf gespeichert.');
+    } catch (err) {
+      setWeeklyFeedback(err instanceof Error ? err.message : 'Projekt konnte nicht gespeichert werden.');
+      weeklyAuthError(err);
+    } finally { setWeeklySaving(false); }
+  };
+
   // ─── Brainstorm ──────────────────────────────────────────────────────────
 
   const handleBrainstorm = useCallback(async () => {
-    if (!data.verse || !data.theme) return;
+    if (state.isGenerating || !data.verse.trim() || !data.theme.trim()) return;
+    const requestBriefing = briefingKey({...data,referenceImage:canUseReference ? data.referenceImage : null});
 
     lastActionRef.current = 'brainstorm';
     clearError();
@@ -248,7 +349,9 @@ const App: React.FC = () => {
       setData(prev => ({
         ...prev,
         metaphors: DEMO_METAPHORS,
-        selectedMetaphorId: prev.selectedMetaphorId ?? DEMO_METAPHORS[0].id,
+        selectedMetaphorId: DEMO_METAPHORS[0].id,
+        workflowMarks: {briefing:requestBriefing,image:null},
+        generatedImages:{},
         generatedImageErrors: {},
       }));
       setCurrentProjectId(null);
@@ -264,21 +367,28 @@ const App: React.FC = () => {
         data.theme,
         data.userVision,
         data.styleMode,
-        data.referenceImage
+        canUseReference ? data.referenceImage : null
       );
-      setData(prev => ({ ...prev, metaphors: result.metaphors }));
+      setData(prev => ({
+        ...prev, metaphors: result.metaphors, selectedMetaphorId: null,
+        generatedImages:{}, generatedImageErrors:{},
+        referenceImage:canUseReference ? prev.referenceImage : null,
+        workflowMarks:{briefing:requestBriefing,image:null},
+      }));
+      setFlyerSources(null);
       setCurrentProjectId(result.projectId);
       setState(prev => ({ ...prev, step: 'brainstorm', isGenerating: false }));
     } catch (error: any) {
       handleError(error);
     }
-  }, [data.verse, data.theme, data.userVision, data.styleMode, data.referenceImage, demoMode]);
+  }, [data.verse, data.theme, data.userVision, data.styleMode, data.referenceImage, demoMode, canUseReference, state.isGenerating]);
 
   // ─── Image Generation ────────────────────────────────────────────────────
 
   const handleGenerateImage = useCallback(async () => {
     const selected = data.metaphors.find(m => m.id === data.selectedMetaphorId);
-    if (!selected) return;
+    if (!selected || !canOpenMotifs || state.isGenerating) return;
+    const requestImage = currentImageKey;
 
     lastActionRef.current = 'generate';
     clearError();
@@ -309,8 +419,11 @@ const App: React.FC = () => {
         setData(prev => ({
           ...prev,
           generatedImages: selectedImages,
+          workflowMarks:{briefing:currentBriefingKey,image:requestImage},
           generatedImageErrors: {},
+          flyer: resetFlyerContent(prev.flyer, prev.theme),
         }));
+        setFlyerSources(null);
         setState(prev => ({ ...prev, step: 'result', isGenerating: false }));
       }, 250);
       return;
@@ -322,7 +435,7 @@ const App: React.FC = () => {
         data.imageSize,
         requests,
         data.styleMode,
-        data.referenceImage,
+        canUseReference ? data.referenceImage : null,
         currentProjectId,
         data.selectedMetaphorId,
       );
@@ -343,12 +456,15 @@ const App: React.FC = () => {
         ...prev,
         generatedImages,
         generatedImageErrors: result.errors,
+        workflowMarks:{briefing:currentBriefingKey,image:requestImage},
+        flyer: resetFlyerContent(prev.flyer, prev.theme),
       }));
+      setFlyerSources(null);
       setState(prev => ({ ...prev, step: 'result', isGenerating: false }));
     } catch (error: any) {
       handleError(error);
     }
-  }, [data.metaphors, data.selectedMetaphorId, data.imageSize, data.selectedFormats, data.customRatio, data.styleMode, data.referenceImage, currentProjectId, demoMode]);
+  }, [data.metaphors, data.selectedMetaphorId, data.imageSize, data.selectedFormats, data.customRatio, data.styleMode, data.referenceImage, currentProjectId, demoMode, currentImageKey, currentBriefingKey, canOpenMotifs, state.isGenerating, canUseReference]);
 
   // Defined after both paid actions so the callback always sees their current
   // closures. The previous empty dependency list retried the first render's
@@ -370,6 +486,7 @@ const App: React.FC = () => {
           onNext={handleBrainstorm}
           isLoading={state.isGenerating}
           isDemoMode={demoMode}
+          referenceAllowed={canUseReference}
         />
       );
     }
@@ -379,7 +496,7 @@ const App: React.FC = () => {
           data={data}
           setData={setData}
           onGenerate={handleGenerateImage}
-          onBack={() => setState(s => ({ ...s, step: 'input' }))}
+          onBack={() => goToWorkStep('input')}
           isLoading={state.isGenerating}
           isDemoMode={demoMode}
         />
@@ -387,23 +504,54 @@ const App: React.FC = () => {
     }
     if (state.step === 'result') {
       const firstImage = Object.values(data.generatedImages).find(Boolean) as string | undefined;
+      const flyerImage = data.generatedImages[resultKey] || undefined;
       return (
         <div className="w-full">
           <ImageWorkspace
             data={data}
             setData={setData}
-            onBack={() => setState(s => ({ ...s, step: 'brainstorm' }))}
+            previewTarget={previewTarget}
+            onBack={() => goToWorkStep(canOpenMotifs ? 'brainstorm' : 'input')}
             isDemoMode={demoMode}
             onAccessDenied={requireAccess}
+            onActiveKeyChange={setResultKey}
           />
           {firstImage && (
-            // Uebergabe an Schritt 4 — als Zeile im selben Raster wie der Rest,
-            // nicht als zentrierter Einzelknopf ohne Zusammenhang.
             <div className="mt-12 border-t border-svt-green/15 pt-10">
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="t-rail flex items-center gap-3 text-svt-green">
                     <span className="tabular">04</span>
+                    <span className="block h-px w-6 bg-current" aria-hidden="true" />
+                    Flyer (optional)
+                  </p>
+                  <p className="mt-2 text-[14px] text-black/60">Titel, Termin und Adresse aufs Bild setzen — Feed, Story und Banner, ohne Canva.</p>
+                  <p className="mt-1 text-[13px] text-black/55">Optional – das Bild bleibt auch so downloadbar.</p>
+                </div>
+                {/* Bewusst zweitrangig gestaltet: der Flyer ist ein Angebot, kein
+                    Pflichtschritt. Herunterladen geht oben ohne ihn. */}
+                <button
+                  type="button"
+                  onClick={() => openFlyer({
+                    feed: data.generatedImages.feed || flyerImage || firstImage,
+                    story: data.generatedImages.story ?? null,
+                    banner: data.generatedImages.banner ?? null,
+                  })}
+                  className="bildraum-main-cta svt-press t-rail inline-flex min-h-[44px] items-center gap-2 border border-black px-5 py-3 hover:bg-black hover:text-svt-paper"
+                >
+                  <LayoutTemplate size={13} aria-hidden="true" /> Als Flyer ansehen
+                </button>
+              </div>
+            </div>
+          )}
+          {firstImage && (
+            // Uebergabe an Schritt 5 — als Zeile im selben Raster wie der Rest,
+            // nicht als zentrierter Einzelknopf ohne Zusammenhang.
+            <div className="mt-10 border-t border-svt-green/15 pt-10">
+              <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="t-rail flex items-center gap-3 text-svt-green">
+                    <span className="tabular">05</span>
                     <span className="block h-px w-6 bg-current" aria-hidden="true" />
                     Bewegung
                   </p>
@@ -422,118 +570,92 @@ const App: React.FC = () => {
         </div>
       );
     }
+    if (state.step === 'flyer' && flyerSources) {
+      return (
+        <Suspense fallback={<p className="t-rail py-20 text-black/55" role="status">Flyer wird geladen …</p>}>
+          <FlyerWorkspace
+            sources={flyerSources}
+            spec={flyerSpec}
+            onSpecChange={flyer => setData(prev => ({ ...prev, flyer }))}
+            theme={data.theme}
+            previewTarget={previewTarget}
+            onBack={() => goToWorkStep('result')}
+            isDemoMode={demoMode}
+          />
+        </Suspense>
+      );
+    }
     if (state.step === 'motion') {
       return (
         <Suspense fallback={<p className="t-rail py-20 text-black/55" role="status">Bewegtbild wird geladen …</p>}>
           <MotionWorkspace
             sourceImage={motionSource}
-            onBack={() => setState(s => ({ ...s, step: motionSource ? 'result' : 'input' }))}
+            onBack={() => goToWorkStep(workflowReasons[motionBack.current] ? 'input' : motionBack.current)}
             isDemoMode={demoMode}
           />
         </Suspense>
       );
     }
 
-    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} isLoading={state.isGenerating} isDemoMode={demoMode} />;
+    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} isLoading={state.isGenerating} isDemoMode={demoMode} referenceAllowed={canUseReference} />;
   };
 
-  // ─── App Shell ───────────────────────────────────────────────────────────
+  const availableImage = data.generatedImages[resultKey] ?? data.generatedImages.feed ?? Object.values(data.generatedImages).find(Boolean);
+  const workflowReasons: Partial<Record<WorkStep,string>> = {};
+  if (!canOpenMotifs) workflowReasons.brainstorm = !data.verse.trim() || !data.theme.trim()
+    ? 'Trage Bibelstelle und Thema ein. Klicke dann auf „Motive entwickeln“.'
+    : 'Klicke auf „Motive entwickeln“, um Bildideen für dieses Briefing zu erhalten.';
+  if (!canOpenResult) workflowReasons.result = !canOpenMotifs
+    ? 'Für dieses Briefing muss zuerst eine Motividee entwickelt werden.'
+    : !data.selectedMetaphorId ? 'Wähle eine Motividee aus.' : 'Klicke auf „Bilder erzeugen“, um das Rohmotiv für diese Auswahl zu erstellen.';
+  if (!canOpenResult) workflowReasons.flyer = 'Für den optionalen Flyer brauchst du zuerst ein Rohmotiv.';
+  const before: WorkStep | undefined = state.step === 'brainstorm' ? 'input'
+    : state.step === 'result' ? (canOpenMotifs ? 'brainstorm' : 'input') : state.step === 'flyer' ? 'result'
+    : state.step === 'motion' ? (workflowReasons[motionBack.current] ? 'input' : motionBack.current) : undefined;
+  const after: WorkStep | undefined = state.step === 'input' ? 'brainstorm'
+    : state.step === 'brainstorm' ? 'result' : state.step === 'result' ? 'flyer' : undefined;
+  const goToWorkStep = (step: WorkStep) => {
+    if (state.isGenerating || weeklySaving || workflowReasons[step] || step === state.step) return;
+    if (step === 'flyer' && availableImage) {
+      openFlyer(flyerSources ?? { feed:data.generatedImages.feed ?? availableImage, story:data.generatedImages.story ?? null, banner:data.generatedImages.banner ?? null });
+      return;
+    }
+    clearError();
+    setState(prev => ({ ...prev,step,error:null }));
+  };
+  const showWork = () => setStudioView('work');
+  const selectView = (view: StudioView) => {
+    if (view === 'library') {
+      if (weeklyProjects && hasTeamToken) { if (!weeklySaving && !state.isGenerating) setWeeksOpen(true); }
+      else setHistoryOpen(true);
+      return;
+    }
+    if (view === 'admin-history') { setHistoryOpen(true); return; }
+    if (view === 'reserve') { setCreditAdminOpen(true); return; }
+    setStudioView(view);
+  };
 
   return (
-    <div className="svt-surface flex min-h-screen flex-col text-black selection:bg-svt-green selection:text-svt-cream">
-
-      {/* Kopfzeile: Logo, Schrittfigur, Werkzeuge. Flach und ohne Unschaerfe —
-          Blur ist fuer Ebenen, die etwas verdecken, nicht zur Dekoration. */}
-      <header inert={showAccessGate || undefined} className="sticky top-0 z-50 border-b border-svt-green/15 bg-svt-paper">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 md:gap-6 md:px-10 md:py-4">
-          <div className="flex-shrink-0">
-            <TyrannusLogo />
-          </div>
-
-          <div className="hidden md:block">
-            <StepTrack current={state.step} />
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!demoMode ? (
-              // Auf dem Handy nur das Symbol — mit aria-label, damit der Knopf
-              // seinen Namen behaelt. 44 px: kleinste zuverlaessige Tippflaeche.
-              <button
-                type="button"
-                onClick={() => setHistoryOpen(true)}
-                aria-label="Historie"
-                className="svt-press t-rail flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 border border-svt-green/20 px-3 text-black/70 hover:border-black hover:text-black"
-              >
-                <Clock size={12} className="text-svt-green" aria-hidden="true" />
-                <span className="hidden sm:inline">Historie</span>
-              </button>
-            ) : null}
-
-            {!demoMode ? (
-              <button type="button" onClick={() => setCreditAdminOpen(true)} aria-label="Geschätzte Reserve verwalten" className="svt-press t-rail hidden min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 border border-svt-green/20 px-3 text-black/70 hover:border-black hover:text-black sm:flex">
-                <CreditCard size={12} className="text-svt-green" aria-hidden="true" />
-                <span className="hidden lg:inline">Reserve</span>
-              </button>
-            ) : null}
-
-            {demoMode ? (
-              <div className="t-rail flex min-h-[44px] items-center gap-2 bg-svt-green px-3 text-svt-cream">
-                <Eye size={12} aria-hidden="true" />
-                Vorschau
-              </div>
-            ) : (
-              // Echter Zustand statt festem „Bereit". Die laufende Linie gibt es
-              // nur, solange der Server aufwacht — hoechstens eine Minute, danach
-              // steht der Chip still. Dauerhafte Bewegung waere Rauschen.
-              <div
-                role="status"
-                aria-live="polite"
-                title={backendStatus === 'waking' ? 'Der Server schläft nach 15 Minuten ohne Nutzung ein und braucht bis zu einer Minute.' : undefined}
-                className={`t-rail relative flex min-h-[44px] items-center gap-2 overflow-hidden px-3 ${
-                  backendStatus === 'offline' ? 'border border-svt-sand bg-svt-cream text-black' : 'bg-svt-green text-svt-cream'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 ${
-                    backendStatus === 'ready' ? 'bg-svt-sand' : backendStatus === 'waking' ? 'bg-svt-cream/50' : 'bg-black'
-                  }`}
-                />
-                {STATUS_LABEL[backendStatus]}
-                {backendStatus === 'waking' && (
-                  <>
-                    <span className="sr-only">— der Server wacht auf, das kann bis zu einer Minute dauern</span>
-                    <span aria-hidden="true" className="svt-sweep absolute bottom-0 left-0 h-[2px] w-1/3 bg-svt-sand" />
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="border-t border-svt-green/10 px-4 py-2.5 md:hidden">
-          <StepTrack current={state.step} />
-        </div>
-      </header>
-
-      {demoMode ? (
-        <div className="t-rail border-b border-svt-sand bg-svt-green px-4 py-3 text-center text-svt-cream">
-          Besucher-Vorschau — KI-Generierung, Bearbeitung, Speicherung und Historie sind deaktiviert.
-        </div>
-      ) : null}
-
-      {!demoMode ? <CreditStatusBanner /> : null}
-      {!demoMode ? (
-        <div className="border-b border-svt-green/10 px-4 py-2 sm:hidden">
-          <button type="button" onClick={() => setCreditAdminOpen(true)} className="svt-press t-rail flex min-h-[44px] w-full items-center justify-center gap-2 border border-svt-green/20 text-black/70">
-            <CreditCard size={13} className="text-svt-green" aria-hidden="true" /> Geschätzte Reserve verwalten
-          </button>
-        </div>
-      ) : null}
-      {!demoMode ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError} onSave={saveCurrentDraft} onRestore={restoreExistingDraft} onDiscard={discardExistingDraft} /> : null}
-
-      {/* Main Content */}
-      <main inert={showAccessGate || undefined} className="mx-auto flex w-full max-w-[1400px] flex-grow flex-col items-center px-4 py-12 md:px-10 md:py-20">
+    <div className="studio-app min-h-screen selection:bg-svt-green selection:text-svt-cream" data-studio-view={studioView} data-design="bildraum-c">
+      <StudioNavigation weekly={weeklyProjects && hasTeamToken} active={weeksOpen ? 'library' : historyOpen ? weeklyProjects ? 'admin-history' : 'library' : creditAdminOpen ? 'reserve' : studioView}
+        select={selectView} demo={demoMode} demoLibrary={demoLibrary} locked={showAccessGate} />
+      <div className="studio-main-column" inert={showAccessGate || undefined}>
+        <header className="studio-top">
+          <div className="studio-top-label"><span>MEDIENSTUDIO</span><span aria-hidden="true">/</span><strong>{studioView === 'overview' ? 'Übersicht' : 'Bildstudio'}</strong></div>
+          <StudioStatus demo={demoMode} status={backendStatus} />
+        </header>
+        {demoMode ? <p className="studio-demo-note">{demoLibrary ? 'Lokale Beispieldaten · Keine KI-Anfragen. Kein Zugriff auf Produktionsprojekte.' : 'Beispieldaten · Keine KI-Anfragen. Kein Zugriff auf Teamprojekte.'}</p> : null}
+        {!demoMode ? <CreditStatusBanner /> : null}
+        {!demoMode && (existingDraft || invalidDraft) ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError}
+          onSave={saveCurrentDraft} onRestore={() => { restoreExistingDraft(); showWork(); }} onDiscard={discardExistingDraft} /> : null}
+        {studioView === 'work' && !showAccessGate && <WorkflowNav current={state.step} before={before} after={after}
+          reasons={workflowReasons} waiting={state.isGenerating || weeklySaving} navigate={goToWorkStep}/>}
+        {!showAccessGate && <main className="studio-main-content">
+          {studioView === 'overview' ? <StudioOverview onWork={showWork}
+            onFlyer={availableImage && canOpenResult ? () => openFlyer({ feed: data.generatedImages.feed ?? availableImage, story: data.generatedImages.story ?? null, banner: data.generatedImages.banner ?? null }) : undefined}
+            onMotion={() => openMotion(null)} /> :
+          <BildraumFrame step={state.step} art={availableImage} attachPreview={attachPreview}>
+          <div className={'studio-work studio-work-' + state.step}>
         {/* Structured Error Display */}
         {appError && (
           <ErrorDisplay
@@ -543,13 +665,26 @@ const App: React.FC = () => {
             onDismiss={clearError}
           />
         )}
+        {weeklyProjects && hasTeamToken && (
+          <section aria-label="Mit dem Team teilen" className="bildraum-save mb-5 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 border border-svt-green/20 bg-white/70 p-4">
+            <div>
+              <p className="t-rail text-svt-green">Mit dem Team weiterarbeiten</p>
+              <p className="mt-1 text-sm text-black/65">{weeklyFeedback || 'Rohmotiv oder Flyer im Wochenverlauf ablegen.'}</p>
+            </div>
+            <button type="button" className="t-rail min-h-11 bg-svt-green px-4 text-white disabled:opacity-50"
+              onClick={() => void saveTeamWork()} disabled={weeklySaving || state.isGenerating || !data.verse.trim() || !data.theme.trim()}>
+              {weeklySaving ? 'Wird gespeichert …' : 'Fürs Team speichern'}
+            </button>
+            <p className="sr-only" aria-live="polite">{weeklyFeedback}</p>
+          </section>
+        )}
         {renderContent()}
 
         {/* Eigenstaendiger Einstieg: der woechentliche Fall ist ein Flyer, der
             schon fertig ist — dafuer braucht es die Konzeptphase nicht. Gleiches
             Spaltenraster wie das Formular darueber. */}
         {state.step === 'input' && (
-          <aside className="svt-rise mt-16 w-full max-w-5xl border-t border-svt-green/15 pt-10 md:mt-20">
+          <aside className="bildraum-motion-shortcut svt-rise mt-16 w-full max-w-5xl border-t border-svt-green/15 pt-10 md:mt-20">
             <div className="grid gap-4 md:grid-cols-[var(--rail)_1fr] md:gap-10">
               <p className="t-rail text-svt-green md:pt-1">Direkt</p>
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -568,8 +703,25 @@ const App: React.FC = () => {
             </div>
           </aside>
         )}
-      </main>
+          </div>
+          </BildraumFrame>}
+        </main>}
+        {studioView === 'work' && state.step === 'input' && weeklyProjects && hasTeamToken && data.verse.trim() && data.theme.trim() ? (
+          <section aria-label="Briefing speichern" className="bildraum-save-briefing">
+            <button type="button" className="studio-nav-item" onClick={() => void saveTeamWork()} disabled={weeklySaving || state.isGenerating}>
+              {weeklySaving ? 'Wird gespeichert …' : 'Briefing fürs Team speichern'}
+            </button>
+            {weeklyFeedback ? <span role="status">{weeklyFeedback}</span> : null}
+          </section>
+        ) : null}
 
+        {!demoMode && !existingDraft && !invalidDraft ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError}
+          onSave={saveCurrentDraft} onRestore={() => { restoreExistingDraft(); showWork(); }} onDiscard={discardExistingDraft} /> : null}
+
+      </div>
+
+      {weeksOpen ? <TeamWeeklyProjects onResume={handleWeeklyResume}
+        onClose={() => setWeeksOpen(false)} onAuthError={weeklyAuthError} /> : null}
       {/* Project History Panel */}
       <Suspense fallback={null}>
         {historyOpen ? (
@@ -577,6 +729,7 @@ const App: React.FC = () => {
             isOpen={historyOpen}
             onClose={() => setHistoryOpen(false)}
             onLoadProject={handleLoadProject}
+            previewOnly={demoLibrary}
           />
         ) : null}
         {creditAdminOpen ? (

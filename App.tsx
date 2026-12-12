@@ -7,7 +7,7 @@ import ErrorDisplay, { AppError } from './components/ErrorDisplay';
 import CreditStatusBanner from './components/CreditStatusBanner';
 import DraftControls, { DraftSaveState } from './components/DraftControls';
 import { useBackendStatus } from './services/backendStatus';
-import { generateMetaphors, generateMultiFormatImages, extractAppError } from './services/geminiService';
+import { generateMetaphors, generateMultiFormatImages, extractAppError, checkTeamAccess } from './services/geminiService';
 import { Film, LayoutTemplate } from 'lucide-react';
 import { WorkflowNav } from './components/WorkflowNav';
 import { briefingKey, imageKey, restoredMarks, WorkStep, WorkflowMarks } from './utils/workflowSteps';
@@ -34,18 +34,34 @@ const CreditAdmin = lazy(() => import('./components/CreditAdmin'));
 const App: React.FC = () => {
   const demoMode = isDemoMode();
   // In der Vorschau wird nichts aufgerufen — also auch nichts geweckt.
-  const { status: backendStatus, teamAccessRequired, weeklyProjects, referenceImagesAllowed } = useBackendStatus(!demoMode);
+  const { status: backendStatus, teamAccessRequired, weeklyProjects, referenceImagesAllowed, retry: retryBackend } = useBackendStatus(!demoMode);
   const canUseReference = referenceImagesAllowed;
-  // Zugangstor: nur, wenn der Server ein Wort verlangt und noch keins vorliegt
-  // (oder er ein Wort abgelehnt hat).
+  // Keep the actual studio out of the DOM until the access policy (and,
+  // if present, stored team token) has been checked by the server.
   const [hasTeamToken, setHasTeamToken] = useState(() => Boolean(readTeamToken()));
   const [accessDenied, setAccessDenied] = useState(false);
+  const [storedAccess, setStoredAccess] = useState<'pending' | 'verified' | 'error'>('pending');
   const showAccessGate = !demoMode && !hasTeamToken && (teamAccessRequired === true || accessDenied);
+  const checkPending = !demoMode && !showAccessGate && (
+    teamAccessRequired === null || (teamAccessRequired === true && hasTeamToken && storedAccess !== 'verified')
+  );
+  const checkFailed = checkPending && (teamAccessRequired === null ? backendStatus === 'offline' : storedAccess === 'error');
   const requireAccess = useCallback(() => {
     writeTeamToken('');
     setHasTeamToken(false);
+    setStoredAccess('pending');
     setAccessDenied(true);
   }, []);
+  useEffect(() => {
+    if (demoMode || teamAccessRequired !== true || !hasTeamToken || storedAccess !== 'pending') return;
+    let active = true;
+    checkTeamAccess(readTeamToken()).then(ok => {
+      if (!active) return;
+      if (ok) setStoredAccess('verified');
+      else requireAccess();
+    }).catch(() => { if (active) setStoredAccess('error'); });
+    return () => { active = false; };
+  }, [demoMode, teamAccessRequired, hasTeamToken, storedAccess, requireAccess]);
   const [data, setData] = useState<TeamBoundData>(() => demoMode
     ? (() => {
       const fixture = createDemoAppData();
@@ -656,6 +672,29 @@ const App: React.FC = () => {
     setStudioView(view);
   };
 
+  if (checkPending) return (
+    <div className="studio-app" data-design="bildraum-c">
+    <main className="studio-access fixed inset-0 overflow-y-auto px-4 py-8">
+      <section className="studio-access-panel" aria-labelledby="access-status-title">
+        <h1 id="access-status-title" className="text-xl font-bold">Medienstudio</h1>
+        <p className="mt-3 text-svt-green" role={checkFailed ? 'alert' : 'status'}>
+          {checkFailed ? 'Der Zugang konnte gerade nicht geprüft werden.' : 'Zugang wird geprüft …'}
+        </p>
+        {checkFailed ? <button type="button" className="mt-4 min-h-11 border border-svt-green px-4 text-svt-green" onClick={() => {
+          if (teamAccessRequired === null) retryBackend();
+          else setStoredAccess('pending');
+        }}>Erneut versuchen</button> : null}
+        <a className="mt-3 inline-flex min-h-11 items-center text-svt-green underline" href="?demo=1">Besucher-Vorschau</a>
+      </section>
+    </main>
+    </div>
+  );
+  if (showAccessGate) return (
+    <div className="studio-app" data-design="bildraum-c">
+      <AccessGate onUnlocked={() => { setStoredAccess('verified'); setHasTeamToken(true); setAccessDenied(false); clearError(); }} />
+    </div>
+  );
+
   return (
     <div className="studio-app min-h-screen selection:bg-svt-green selection:text-svt-cream" data-studio-view={studioView} data-design="bildraum-c">
       <StudioNavigation weekly={weeklyProjects && hasTeamToken} active={weeksOpen ? 'library' : historyOpen ? weeklyProjects ? 'admin-history' : 'library' : creditAdminOpen ? 'reserve' : studioView}
@@ -758,9 +797,6 @@ const App: React.FC = () => {
         ) : null}
       </Suspense>
 
-      {showAccessGate ? (
-        <AccessGate onUnlocked={() => { setHasTeamToken(true); clearError(); }} />
-      ) : null}
 
     </div>
   );

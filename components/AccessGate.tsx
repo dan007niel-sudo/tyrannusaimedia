@@ -13,9 +13,7 @@ interface AccessGateProps {
  * Warum: Die Adresse ist oeffentlich erreichbar. Ohne Tor generiert jeder, der
  * sie kennt, auf Kosten der Schule.
  *
- * Als Ebene UEBER der App, nicht statt ihr: Der Server meldet erst nach dem
- * Kaltstart, ob er ein Wort verlangt. Bis dahin kann das Team schon tippen —
- * erscheint das Tor danach, bleibt alles Eingegebene erhalten.
+ * Das Studio erscheint erst nach erfolgreicher Serverprüfung.
  *
  * Die oeffentliche Vorschau (`?demo=1`) bleibt unberuehrt; sie ruft nichts auf,
  * was kostet.
@@ -81,7 +79,6 @@ const AccessGate: React.FC<AccessGateProps> = ({ onUnlocked }) => {
             id="team-token"
             type="password"
             disabled={checking}
-            autoFocus
             autoComplete="current-password"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

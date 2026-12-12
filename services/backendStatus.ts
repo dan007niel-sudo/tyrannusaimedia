@@ -26,11 +26,19 @@ export interface BackendInfo {
   teamAccessRequired: boolean | null;
   weeklyProjects: boolean;
   referenceImagesAllowed: boolean;
+  retry: () => void;
 }
 
 export function useBackendStatus(enabled: boolean): BackendInfo {
   const [status, setStatus] = useState<BackendStatus>(enabled ? 'waking' : 'ready');
   const [teamAccessRequired, setTeamAccessRequired] = useState<boolean | null>(enabled ? null : false);
+
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setTeamAccessRequired(null);
+    setStatus('waking');
+    setAttempt(n => n + 1);
+  };
 
   const [weeklyProjects,setWeeklyProjects] = useState(false);
   const [referenceImagesAllowed,setReferenceImagesAllowed] = useState(true);
@@ -46,8 +54,9 @@ export function useBackendStatus(enabled: boolean): BackendInfo {
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((body: { api_configured?: boolean; team_access_required?: boolean; weekly_projects?: boolean; reference_image_allowed?: boolean }) => {
         if (!alive) return;
+        if (typeof body.team_access_required !== 'boolean') throw new Error('Zugangsstatus fehlt');
         setStatus(body.api_configured ? 'ready' : 'offline');
-        setTeamAccessRequired(Boolean(body.team_access_required));
+        setTeamAccessRequired(body.team_access_required);
         setWeeklyProjects(Boolean(body.weekly_projects));
         setReferenceImagesAllowed(body.reference_image_allowed !== false);
       })
@@ -61,7 +70,7 @@ export function useBackendStatus(enabled: boolean): BackendInfo {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [enabled]);
+  }, [enabled, attempt]);
 
-  return { status, teamAccessRequired, weeklyProjects, referenceImagesAllowed };
+  return { status, teamAccessRequired, weeklyProjects, referenceImagesAllowed, retry };
 }

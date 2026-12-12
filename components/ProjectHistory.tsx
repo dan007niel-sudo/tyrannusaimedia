@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronRight, Clock, KeyRound, Trash2, X } from 'lucide-react';
-import { fetchProjects, fetchProject, deleteProject, ProjectSummary } from '../services/geminiService';
+import { fetchProjects, fetchProject, fetchAdminHistoryImage, deleteProject, ProjectSummary } from '../services/geminiService';
 import { AppData, Metaphor } from '../types';
 import { createDemoAppData } from '../utils/demoMode';
 
@@ -174,10 +174,14 @@ const ProjectHistory: React.FC<ProjectHistoryProps> = ({ isOpen, onClose, onLoad
         visualPrompt: m.visual_prompt,
       }));
 
-      // Build generatedImages from stored image URLs
+      // Keep at most one source per format, and never distribute a legacy
+      // storage URL after the backend switches to the protected relay.
+      const sourceByFormat = new Map(detail.images.map(img => [img.format_key,img]));
       const generatedImages: Record<string, string | null> = {};
-      for (const img of detail.images) {
-        generatedImages[img.format_key] = img.public_url;
+      for (const img of sourceByFormat.values()) {
+        generatedImages[img.format_key] = detail.imageAccess === "admin"
+          ? await fetchAdminHistoryImage(detail.project.id,img.id,historyToken)
+          : img.public_url ?? null;
       }
 
       onLoadProject(

@@ -201,6 +201,10 @@ TEAM_ACCESS_TOKEN = os.environ.get("TEAM_ACCESS_TOKEN", "")
 TEAM_WEEKLY_ENABLED = os.environ.get("TEAM_WEEKLY_ENABLED", "").lower() == "true"
 # Privacy can remain on independently when rolling the weekly UI back.
 TEAM_PRIVATE_ARTWORK = TEAM_WEEKLY_ENABLED or os.environ.get("TEAM_PRIVATE_ARTWORK", "").lower() == "true"
+# Enable relay before a legacy bucket privacy flip. No Storage URLs leave the
+# protected admin API in this mode, regardless of the current bucket visibility.
+LEGACY_PRIVATE_STORAGE = os.environ.get("LEGACY_PRIVATE_STORAGE", "").lower() == "true"
+SAFE_LEGACY_STORAGE_OBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\.(?:png|jpe?g|webp)\Z", re.IGNORECASE)
 if not TEAM_ACCESS_TOKEN:
     print("⚠️  WARNING: TEAM_ACCESS_TOKEN not set. Paid generation endpoints are OPEN.")
 
@@ -1379,6 +1383,48 @@ def api_list_projects(_: None = Depends(ensure_history_admin)):
         return JSONResponse(content=[])
 
 
+class HistoryImageRequest(BaseModel):
+    projectId: uuid.UUID
+    imageId: uuid.UUID
+
+
+@app.post("/api/history-image")
+def api_history_image(req: HistoryImageRequest, _: None = Depends(ensure_history_admin)):
+    """Read an original by existing admin-authorized DB relation, never by URL.
+
+    Put identifiers in the body so standard access logs contain only a static
+    path. Don't log storage errors, provider messages or object keys here.
+    """
+    if not LEGACY_PRIVATE_STORAGE:
+        raise HTTPException(404, "Geschützter Abruf ist nicht eingerichtet.")
+    if not supabase_client:
+        raise HTTPException(503, "Bildablage ist nicht verfügbar.")
+    try:
+        rows = (supabase_client.table("generated_images").select("storage_path")
+                .eq("id",str(req.imageId)).eq("project_id",str(req.projectId)).limit(1).execute().data)
+        key = rows[0].get("storage_path") if rows else None
+        if not isinstance(key,str) or not SAFE_LEGACY_STORAGE_OBJECT.fullmatch(key):
+            raise HTTPException(404, "Kein Bild in diesem Projekt.")
+        image = supabase_client.storage.from_(IMAGE_BUCKET).download(key)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Das archivierte Bild konnte nicht geladen werden.") from None
+    if not image or len(image) > MAX_DOWNLOAD_IMAGE_BYTES:
+        raise HTTPException(415, "Bilddatei ist nicht verfügbar oder zu groß.")
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif image.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    elif image[:4] == b"RIFF" and image[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        raise HTTPException(415, "Nicht unterstütztes Bildformat in der Ablage.")
+    return Response(content=image,media_type=mime,headers={
+        "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
+    })
+
+
 @app.get("/api/projects/{project_id}")
 def api_get_project(project_id: str, _: None = Depends(ensure_history_admin)):
     """Get a single project with its metaphors and images."""
@@ -1408,10 +1454,12 @@ def api_get_project(project_id: str, _: None = Depends(ensure_history_admin)):
         return JSONResponse(content={
             "project": project.data,
             "metaphors": metaphors.data or [],
-            "images": images.data or [],
-        })
-    except Exception as e:
-        print(f"⚠️  Get project failed: {e}")
+            "images": ([{k: row[k] for k in ("id","format_key","aspect_ratio") if k in row}
+                        for row in (images.data or [])] if LEGACY_PRIVATE_STORAGE else images.data or []),
+            "imageAccess": "admin" if LEGACY_PRIVATE_STORAGE else "legacy-url",
+        },headers={"Cache-Control":"private, no-store"})
+    except Exception:
+        print("Legacy project lookup failed.")
         raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
 
 

@@ -247,11 +247,12 @@ export interface ProjectDetail {
     visual_prompt: string;
     is_selected: boolean;
   }[];
+  imageAccess?: "admin" | "legacy-url";
   images: {
     id: string;
     format_key: string;
     aspect_ratio: string;
-    public_url: string;
+    public_url?: string;
   }[];
 }
 
@@ -267,6 +268,23 @@ export const fetchProject = async (projectId: string, historyToken: string): Pro
     headers: buildHistoryHeaders(historyToken),
   }, 10_000);
   return handleResponse(response);
+};
+
+export const fetchAdminHistoryImage = async (projectId:string, imageId:string, historyToken:string): Promise<string> => {
+  const response = await fetchWithTimeout(apiUrl('/api/history-image'), {
+    method:'POST',
+    cache:'no-store',
+    headers:{...buildHistoryHeaders(historyToken),'Content-Type':'application/json'},
+    body:JSON.stringify({projectId,imageId}),
+  }, 20_000);
+  if (!response.ok) await handleResponse(response);
+  const bytes = await response.blob();
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Das archivierte Bild konnte nicht gelesen werden.'));
+    reader.readAsDataURL(bytes);
+  });
 };
 
 export const deleteProject = async (projectId: string, historyToken: string): Promise<void> => {

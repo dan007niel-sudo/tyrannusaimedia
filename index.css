@@ -681,6 +681,10 @@ summary::-webkit-details-marker {
 [data-design=bildraum-c] .studio-demo-note { margin:0 auto 6px; max-width:1516px; border:0; color:var(--room-muted); padding:0 clamp(18px,4.4vw,70px); }
 [data-design=bildraum-c] .studio-main-content { max-width:1516px; padding:4px clamp(18px,4.4vw,70px) 38px; }
 [data-design=bildraum-c] .studio-main-column > :not(.studio-top):not(.studio-demo-note):not(main) { color:var(--room-ink); }
+/* Overview uses paper cards inside the dark room; pin each foreground to its surface. */
+[data-design=bildraum-c] .studio-tools > .studio-kicker { color:var(--room-sand); }
+[data-design=bildraum-c] .studio-tools .studio-tool { color:var(--studio-ink); }
+[data-design=bildraum-c] .studio-tools .studio-tool-arrow { color:var(--studio-dark); }
 .bildraum-stage {
   isolation:isolate; position:relative; display:grid;
   min-height:clamp(600px,75vh,780px); grid-template-columns:minmax(0,1.08fr) minmax(0,.78fr);

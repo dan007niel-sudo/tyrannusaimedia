@@ -198,12 +198,16 @@ if not HISTORY_ADMIN_TOKEN:
 # bis dahin komplett gesperrt. Sobald TEAM_ACCESS_TOKEN gesetzt ist, greift
 # der Schutz ohne neuen Deploy; /api/health meldet den Zustand ehrlich.
 TEAM_ACCESS_TOKEN = os.environ.get("TEAM_ACCESS_TOKEN", "")
-TEAM_WEEKLY_ENABLED = os.environ.get("TEAM_WEEKLY_ENABLED", "").lower() == "true"
+# The production schema is installed before deploying this revision. Local
+# and other unconfigured instances stay disabled unless explicitly enabled.
+IS_RENDER_PRODUCTION = os.environ.get("RENDER", "").lower() == "true"
+PRODUCTION_PRIVATE_DEFAULT = "true" if IS_RENDER_PRODUCTION else "false"
+TEAM_WEEKLY_ENABLED = os.environ.get("TEAM_WEEKLY_ENABLED", PRODUCTION_PRIVATE_DEFAULT).lower() == "true"
 # Privacy can remain on independently when rolling the weekly UI back.
-TEAM_PRIVATE_ARTWORK = TEAM_WEEKLY_ENABLED or os.environ.get("TEAM_PRIVATE_ARTWORK", "").lower() == "true"
+TEAM_PRIVATE_ARTWORK = TEAM_WEEKLY_ENABLED or os.environ.get("TEAM_PRIVATE_ARTWORK", PRODUCTION_PRIVATE_DEFAULT).lower() == "true"
 # Enable relay before a legacy bucket privacy flip. No Storage URLs leave the
 # protected admin API in this mode, regardless of the current bucket visibility.
-LEGACY_PRIVATE_STORAGE = os.environ.get("LEGACY_PRIVATE_STORAGE", "").lower() == "true"
+LEGACY_PRIVATE_STORAGE = os.environ.get("LEGACY_PRIVATE_STORAGE", PRODUCTION_PRIVATE_DEFAULT).lower() == "true"
 SAFE_LEGACY_STORAGE_OBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\.(?:png|jpe?g|webp)\Z", re.IGNORECASE)
 if not TEAM_ACCESS_TOKEN:
     print("⚠️  WARNING: TEAM_ACCESS_TOKEN not set. Paid generation endpoints are OPEN.")

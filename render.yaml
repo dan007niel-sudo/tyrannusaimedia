@@ -21,8 +21,8 @@ services:
       # dependent on the weekly UI being enabled. Existing legacy objects stay.
       - key: TEAM_PRIVATE_ARTWORK
         value: "true"
-      # Set TEAM_WEEKLY_ENABLED=true on the backend only after the staging and
-      # production migrations have been verified; do not activate implicitly.
+      # The private workspace SQL prerequisites must be applied and verified
+      # before releasing this backend. Environment flags remain overridable.
       - key: PYTHON_VERSION
         value: 3.14.6
       # TEAM_ACCESS_TOKEN (Zugangswort fuers Team) setzt Daniel direkt im

@@ -45,7 +45,7 @@ const App: React.FC = () => {
   const checkPending = !demoMode && !showAccessGate && (
     teamAccessRequired === null || (teamAccessRequired === true && hasTeamToken && storedAccess !== 'verified')
   );
-  const checkFailed = checkPending && (teamAccessRequired === null ? backendStatus === 'offline' : storedAccess === 'error');
+  const checkFailed = checkPending && (teamAccessRequired === null ? (backendStatus === 'offline' || backendStatus === 'unavailable') : storedAccess === 'error');
   const requireAccess = useCallback(() => {
     writeTeamToken('');
     setHasTeamToken(false);
@@ -351,10 +351,24 @@ const App: React.FC = () => {
     } finally { setWeeklySaving(false); }
   };
 
+  // The cheap health probe can recover by itself; a paid POST is never queued.
+  const allowGeneration = useCallback(() => {
+    if (demoMode || backendStatus === 'ready') return true;
+    setAppError({
+      message: backendStatus === 'waking'
+        ? 'Der Serverstatus wird geprüft. Deine Eingaben bleiben erhalten. Starte erst, wenn „Bereit“ angezeigt wird.'
+        : 'Der Server ist nicht bereit. Deine Eingaben bleiben erhalten. Oben kannst du den Status erneut prüfen.',
+      errorType: 'SERVER_ERROR',
+      retryable: false,
+    });
+    return false;
+  }, [demoMode, backendStatus]);
+
   // ─── Brainstorm ──────────────────────────────────────────────────────────
 
   const handleBrainstorm = useCallback(async () => {
     if (state.isGenerating || !data.verse.trim() || !data.theme.trim()) return;
+    if (!allowGeneration()) return;
     const requestBriefing = briefingKey({...data,referenceImage:canUseReference ? data.referenceImage : null});
 
     lastActionRef.current = 'brainstorm';
@@ -397,13 +411,14 @@ const App: React.FC = () => {
     } catch (error: any) {
       handleError(error);
     }
-  }, [data.verse, data.theme, data.userVision, data.styleMode, data.referenceImage, demoMode, canUseReference, state.isGenerating]);
+  }, [data.verse, data.theme, data.userVision, data.styleMode, data.referenceImage, demoMode, canUseReference, state.isGenerating, allowGeneration]);
 
   // ─── Image Generation ────────────────────────────────────────────────────
 
   const handleGenerateImage = useCallback(async () => {
     const selected = data.metaphors.find(m => m.id === data.selectedMetaphorId);
     if (!selected || !canOpenMotifs || state.isGenerating) return;
+    if (!allowGeneration()) return;
     const requestImage = currentImageKey;
 
     lastActionRef.current = 'generate';
@@ -480,7 +495,7 @@ const App: React.FC = () => {
     } catch (error: any) {
       handleError(error);
     }
-  }, [data.metaphors, data.selectedMetaphorId, data.imageSize, data.selectedFormats, data.customRatio, data.styleMode, data.referenceImage, currentProjectId, demoMode, currentImageKey, currentBriefingKey, canOpenMotifs, state.isGenerating, canUseReference]);
+  }, [data.metaphors, data.selectedMetaphorId, data.imageSize, data.selectedFormats, data.customRatio, data.styleMode, data.referenceImage, currentProjectId, demoMode, currentImageKey, currentBriefingKey, canOpenMotifs, state.isGenerating, canUseReference, allowGeneration]);
 
   // Defined after both paid actions so the callback always sees their current
   // closures. The previous empty dependency list retried the first render's
@@ -702,10 +717,10 @@ const App: React.FC = () => {
       <div className="studio-main-column" inert={showAccessGate || undefined}>
         <header className="studio-top">
           <div className="studio-top-label"><span>MEDIENSTUDIO</span><span aria-hidden="true">/</span><strong>{studioView === 'overview' ? 'Übersicht' : 'Bildstudio'}</strong></div>
-          <StudioStatus demo={demoMode} status={backendStatus} />
+          <StudioStatus demo={demoMode} status={backendStatus} onRetry={retryBackend} />
         </header>
         {demoMode ? <p className="studio-demo-note">{demoLibrary ? 'Lokale Beispieldaten · Keine KI-Anfragen. Kein Zugriff auf Produktionsprojekte.' : 'Beispieldaten · Keine KI-Anfragen. Kein Zugriff auf Teamprojekte.'}</p> : null}
-        {!demoMode ? <CreditStatusBanner /> : null}
+        {!demoMode && backendStatus === 'ready' ? <CreditStatusBanner /> : null}
         {!demoMode && (existingDraft || invalidDraft) ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError}
           onSave={saveCurrentDraft} onRestore={() => { restoreExistingDraft(); showWork(); }} onDiscard={discardExistingDraft} /> : null}
         {studioView === 'work' && !showAccessGate && <WorkflowNav current={state.step} before={before} after={after}

@@ -1,76 +1,68 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiUrl } from './apiBase';
+import { BackendInfo, probeBackend } from './backendProbe';
 
-export type BackendStatus = 'waking' | 'ready' | 'offline';
+export type { BackendStatus } from './backendProbe';
 
-/**
- * Ehrlicher Serverzustand statt eines fest verdrahteten „Bereit".
- *
- * Auf Render Free schlaeft der Dienst nach 15 Minuten ohne Anfrage ein und
- * braucht danach bis zu einer Minute (gemessen: 53 s am 10.09.2026). Das alte
- * Abzeichen zeigte waehrenddessen dauerhaft „System Ready" — es log genau in
- * dem Moment, in dem es haette helfen koennen.
- *
- * Nebenwirkung mit Absicht: Die Abfrage beim Laden WECKT den Dienst. Der
- * Kaltstart laeuft damit parallel zum Eintippen von Vers und Thema statt erst
- * nach dem Klick auf „Motive entwickeln" — bis dahin ist er oft schon vorbei.
- *
- * Kostenlos: /api/health ruft kein Modell auf.
- *
- * `ready` verlangt zusaetzlich `api_configured`: Ein Server, der antwortet,
- * aber keinen Schluessel hat, kann nichts erzeugen — das ist nicht „bereit".
- */
-export interface BackendInfo {
-  status: BackendStatus;
-  /** Verlangt der Server ein Zugangswort? `null`, solange er noch nicht geantwortet hat. */
-  teamAccessRequired: boolean | null;
-  weeklyProjects: boolean;
-  referenceImagesAllowed: boolean;
-  retry: () => void;
-}
+const WAKING: BackendInfo = { status: 'waking', teamAccessRequired: null };
+const DISABLED: BackendInfo = { status: 'ready', teamAccessRequired: false };
+const IDLE_MS = 15 * 60_000;
 
-export function useBackendStatus(enabled: boolean): BackendInfo {
-  const [status, setStatus] = useState<BackendStatus>(enabled ? 'waking' : 'ready');
-  const [teamAccessRequired, setTeamAccessRequired] = useState<boolean | null>(enabled ? null : false);
-
+export function useBackendStatus(enabled: boolean): BackendInfo & { retry: () => void; weeklyProjects: boolean; referenceImagesAllowed: boolean } {
+  const [info, setInfo] = useState<BackendInfo>(enabled ? WAKING : DISABLED);
   const [attempt, setAttempt] = useState(0);
-  const retry = () => {
-    setTeamAccessRequired(null);
-    setStatus('waking');
-    setAttempt(n => n + 1);
-  };
+  const busy = useRef(false);
+  const lastChecked = useRef(0);
 
-  const [weeklyProjects,setWeeklyProjects] = useState(false);
-  const [referenceImagesAllowed,setReferenceImagesAllowed] = useState(true);
+  const retry = useCallback(() => {
+    if (!enabled || busy.current) return;
+    busy.current = true;
+    setInfo(old => ({ ...old, status: 'waking' }));
+    setAttempt(value => value + 1);
+  }, [enabled]);
+
   useEffect(() => {
     if (!enabled) return;
-    let alive = true;
+    let active = true;
+    busy.current = true;
     const controller = new AbortController();
-    // Deutlich laenger als der gemessene Kaltstart, damit ein langsames
-    // Aufwachen nicht als „offline" missverstanden wird.
-    const timer = window.setTimeout(() => controller.abort(), 90_000);
-
-    fetch(apiUrl('/api/health'), { signal: controller.signal, cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((body: { api_configured?: boolean; team_access_required?: boolean; weekly_projects?: boolean; reference_image_allowed?: boolean }) => {
-        if (!alive) return;
-        if (typeof body.team_access_required !== 'boolean') throw new Error('Zugangsstatus fehlt');
-        setStatus(body.api_configured ? 'ready' : 'offline');
-        setTeamAccessRequired(body.team_access_required);
-        setWeeklyProjects(Boolean(body.weekly_projects));
-        setReferenceImagesAllowed(body.reference_image_allowed !== false);
+    const timer = setTimeout(() => controller.abort(), 90_000);
+    probeBackend(apiUrl('/api/health'), controller.signal)
+      .then(result => {
+        if (!active) return;
+        lastChecked.current = Date.now();
+        setInfo(old => ({
+          ...old,
+          ...result,
+          teamAccessRequired: result.teamAccessRequired ?? old.teamAccessRequired,
+        }));
       })
-      .catch(() => {
-        if (alive) setStatus('offline');
-      })
-      .finally(() => window.clearTimeout(timer));
-
+      .finally(() => {
+        clearTimeout(timer);
+        if (active) busy.current = false;
+      });
     return () => {
-      alive = false;
+      active = false;
+      busy.current = false;
+      clearTimeout(timer);
       controller.abort();
-      window.clearTimeout(timer);
     };
   }, [enabled, attempt]);
 
-  return { status, teamAccessRequired, weeklyProjects, referenceImagesAllowed, retry };
+  useEffect(() => {
+    if (!enabled) return;
+    const recheckOnReturn = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastChecked.current >= IDLE_MS) retry();
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', recheckOnReturn);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', recheckOnReturn);
+    };
+  }, [enabled, retry]);
+
+  const current = enabled ? info : DISABLED;
+  return { ...current, weeklyProjects: current.weeklyProjects === true,
+    referenceImagesAllowed: current.referenceImagesAllowed !== false, retry };
 }

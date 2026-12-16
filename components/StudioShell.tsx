@@ -40,11 +40,15 @@ export function StudioNavigation({active, select, demo, demoLibrary, locked, wee
   </aside>;
 }
 
-export function StudioStatus({ demo, status }: { demo: boolean; status: BackendStatus }) {
-  const title = status === 'waking' ? 'Studio-Server startet. Das kann bis zu einer Minute dauern.' : undefined;
+export function StudioStatus({ demo, status, onRetry }: { demo: boolean; status: BackendStatus; onRetry?: () => void }) {
+  const title = status === 'waking' ? 'Der Serverstatus wird geprüft. Du kannst im Entwurf weiterarbeiten.' : undefined;
   return <span className="studio-status" title={title} role="status" aria-live="polite">
     {demo ? <FlaskConical size={14} aria-hidden="true" /> : <i data-status={status} aria-hidden="true" />}
-    {demo ? 'Vorschau' : { waking: 'Startet', ready: 'Bereit', offline: 'Offline' }[status]}
+    {demo ? 'Vorschau' : { waking: 'Prüft', ready: 'Bereit', offline: 'Nicht erreichbar', unavailable: 'Nicht bereit' }[status]}
+    {!demo && (status === 'offline' || status === 'unavailable') && onRetry && (
+      <button type="button" onClick={onRetry} aria-label="Serverstatus erneut prüfen"
+        className="min-h-[40px] px-1 underline underline-offset-2">Prüfen</button>
+    )}
   </span>;
 }
 

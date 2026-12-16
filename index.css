@@ -564,10 +564,10 @@ summary::-webkit-details-marker {
   .studio-flyer-grid { grid-template-columns:minmax(0,1fr); }
   .studio-nav-item { padding-inline:7px; font-size:13px; }
 }
-@font-face { font-family: 'SvT Montserrat'; src:url('/fonts/svt/Montserrat-Bold.otf') format('opentype'); font-display:swap; font-weight:700 800; }
+@font-face { font-family: 'SvT Montserrat'; src:url('/fonts/svt/Montserrat-Bold.woff2') format('woff2'); font-display:swap; font-weight:700 800; }
 @font-face { font-family: 'SvT Creato'; src:url('/fonts/svt/CreatoDisplay-Regular.otf') format('opentype'); font-display:swap; font-weight:400; }
 @font-face { font-family: 'SvT Creato'; src:url('/fonts/svt/CreatoDisplay-Medium.otf') format('opentype'); font-display:swap; font-weight:500; }
-@font-face { font-family: 'SvT Bebas'; src:url('/fonts/svt/BebasNeue-Regular.ttf') format('truetype'); font-display:swap; font-weight:400; }
+@font-face { font-family: 'SvT Bebas'; src:url('/fonts/svt/BebasNeue-Regular.woff2') format('woff2'); font-display:swap; font-weight:400; }
 .studio-app { font-family:'SvT Creato','Creato Display',sans-serif; }
 .studio-hero h1,.studio-tools h2,.studio-tool strong,.studio-work .t-titel,.studio-library .t-titel,.studio-access h1,.studio-kicker,.studio-art-caption { font-family:'SvT Montserrat',Montserrat,sans-serif; }
 .studio-tool-top span { font-family:'SvT Bebas','Bebas Neue',sans-serif; }

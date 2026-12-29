@@ -3,6 +3,7 @@ import { AppData } from '../types';
 import { ImagePlus, X, Sparkles, Lightbulb, Image, Mic } from 'lucide-react';
 import { SUPPORTED_RATIOS } from '../utils/imageWorkflow';
 import { PrimaryAction } from './PrimaryAction';
+import BibleReferenceField from './BibleReferenceField';
 
 interface InputSectionProps {
   data: AppData;
@@ -15,8 +16,8 @@ interface InputSectionProps {
   referenceAllowed?: boolean;
 }
 const STYLES = [
-  { key: 'classic', label: 'Fotografisch', sub: 'Realistische Filmaufnahme', asset:'photo' },
-  { key: 'modern', label: 'Editorial', sub: 'Zeitgenössisch und reduziert', asset:'editorial' },
+  { key: 'classic', label: 'Filmisch', sub: 'Atmosphäre wie im Kino', asset:'photo' },
+  { key: 'modern', label: 'Modernes Foto', sub: 'Klar wie im Magazin', asset:'editorial' },
   { key: 'illustrated', label: 'Illustrativ', sub: 'Zeichnung oder Malerei', asset:'illustrated' },
 ] as const;
 const MODES = [
@@ -73,7 +74,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
             <Icon className="shrink-0" size={23}/><span className="min-w-0 flex-1"><strong className="block text-base">{title}</strong><span className="block text-sm opacity-85">{sub}</span></span>{mode===id&&<span aria-hidden="true">✓</span>}
           </button>)}
         </div>
-        <div className="entry-fields grid gap-5 sm:grid-cols-2">{field('verse','Bibelstelle','Apostelgeschichte 1:8')}{field('theme','Thema','Seine Zeugen')}</div>
+        <div className="entry-fields grid gap-5 sm:grid-cols-2"><BibleReferenceField value={data.verse} disabled={busy} onChange={verse=>setData(p=>({...p,verse}))}/>{field('theme','Thema','Seine Zeugen')}</div>
         {mode!=='upload'&&<div className="entry-idea">
           <label htmlFor="vision" className="t-rail text-black/65">Deine Bildidee {mode==='inspiration'?'· optional':''}</label>
           <textarea id="vision" rows={4} disabled={busy} value={data.userVision} onChange={e=>setData(p=>({...p,userVision:e.target.value}))}
@@ -103,7 +104,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
         <p className="mt-3 text-xs leading-relaxed text-black/65">{mode==='direct'?'Erstellt genau ein Bild. Höhere Auflösungen benötigen mehr Guthaben. Weitere Formate kannst du später im Flyer-Editor exportieren.':mode==='inspiration'?'Erst Ideen wählen, anschließend bewusst Bilder erzeugen.':'Öffnet das Bild lokal, ohne KI-Aufruf. Änderungen kosten erst Guthaben, wenn du sie beauftragst.'}</p></div>
       </section>
       {mode!=='upload'&&<aside className="entry-styles min-w-0 border border-svt-green/20 bg-svt-paper p-4 sm:p-5 self-start">
-        <p className="t-rail text-svt-green">Bildstil · optional</p><p className="mt-2 text-sm text-black/65">Echte Bildbeispiele als Orientierung. Die Auswahl löst keinen KI-Aufruf aus.</p>
+        <p className="t-rail text-svt-green">Bildstil · optional</p><p className="mt-2 text-sm text-black/65">Filmisch und Modernes Foto sind fotorealistisch. Ob antik oder heute, bestimmen deine Bildidee und das Thema.</p>
         <div className="conversational-styles mt-4 grid grid-cols-3 gap-2">
           {STYLES.map(style=><button key={style.key} aria-pressed={data.styleMode===style.key} type="button" disabled={busy} onClick={()=>setData(p=>({...p,styleMode:style.key}))} className={`min-w-0 border text-left ${data.styleMode===style.key?'border-svt-green ring-1 ring-svt-green bg-svt-green text-svt-cream':'border-svt-green/20 text-svt-green'}`}>
             <img src={'/brand/studio/styles/'+style.asset+'.jpg'} alt={style.label+' Beispielmotiv'} className="aspect-video w-full object-cover" style={style.asset==='editorial'?{objectPosition:'center 72%'}:undefined}/>

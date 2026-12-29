@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { AppData } from '../types';
-import { ImagePlus, X, Sparkles, Lightbulb, Image, Mic } from 'lucide-react';
+import { ImagePlus, X, Sparkles, Lightbulb, Image, Mic, Images, ArrowRight } from 'lucide-react';
 import { SUPPORTED_RATIOS } from '../utils/imageWorkflow';
 import { PrimaryAction } from './PrimaryAction';
+import StyleGallery from './StyleGallery';
+import {applyGalleryStyle,galleryEntry} from '../utils/gallery';
 import BibleReferenceField from './BibleReferenceField';
 
 interface InputSectionProps {
@@ -28,19 +30,21 @@ const MODES = [
 
 export default function InputSection({data,setData,onNext,onDirect,onUseOriginal,isLoading,isDemoMode=false,referenceAllowed=true}:InputSectionProps) {
   const mode=data.entryMode ?? 'direct';
+  const [galleryOpen,setGalleryOpen]=useState(false);
+  const selectedGallery=galleryEntry(data.galleryStyleId);
   const fileRef=useRef<HTMLInputElement>(null);
   const [uploadError,setUploadError]=useState('');
   const [uploading,setUploading]=useState(false);
   const [drag,setDrag]=useState(false);
   const busy=isLoading||uploading;
   const hasBrief=Boolean(data.verse.trim()&&data.theme.trim());
-  const canSubmit=mode==='upload'?Boolean(data.referenceImage)&&referenceAllowed:mode==='inspiration'?hasBrief:Boolean(data.userVision.trim()||hasBrief);
+  const canSubmit=mode==='direct'&&selectedGallery?Boolean(data.theme.trim()):mode==='upload'?Boolean(data.referenceImage)&&referenceAllowed:mode==='inspiration'?hasBrief:Boolean(data.userVision.trim()||hasBrief);
   const setMode=(entryMode:AppData['entryMode'])=>{
     if(busy)return;
     if(data.referenceImage && mode!==entryMode && (mode==='upload'||entryMode==='upload')) {
       if(!window.confirm('Das hochgeladene Bild hat in diesem Einstieg eine andere Funktion. Referenz entfernen und wechseln?'))return;
-      setData(prev=>({...prev,entryMode,referenceImage:null,...(entryMode==="upload"?{imageEditMode:"flyer" as const}:{})}));
-    } else setData(prev=>({...prev,entryMode,...(entryMode==="upload"?{imageEditMode:"flyer" as const}:{})}));
+      setData(prev=>({...prev,entryMode, ...(entryMode!=='direct'?{galleryStyleId:undefined}:{}),referenceImage:null,...(entryMode==="upload"?{imageEditMode:"flyer" as const}:{})}));
+    } else setData(prev=>({...prev,entryMode,...(entryMode!=='direct'?{galleryStyleId:undefined}:{}),...(entryMode==="upload"?{imageEditMode:"flyer" as const}:{})}));
     setUploadError('');
   };
   async function loadFile(file?:File) {
@@ -64,6 +68,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
       className="mt-2 min-w-0 w-full border-b border-svt-green/40 bg-transparent pb-3 text-base outline-none focus:border-svt-green disabled:opacity-60" />
   </label>;
   return <div className="w-full max-w-[1400px] pb-8">
+    {galleryOpen&&<StyleGallery active={data.galleryStyleId} onClose={()=>setGalleryOpen(false)} onSelect={entry=>{setData(p=>applyGalleryStyle(p,entry));setGalleryOpen(false)}}/>}
     <header className="studio-work-heading svt-stagger"><p className="studio-kicker"><span/> 01 / Bildstudio</p><h2 className="t-titel">Womit möchtest du starten?</h2><p className="mt-3 max-w-xl text-sm text-black/70">Von deiner Idee zum fertigen Bild. Inspiration ist optional.</p></header>
     {isDemoMode&&<div className="mb-5 border-l-2 border-svt-sand bg-svt-cream p-4 text-sm">Vorschau: Beispielbilder, keine kostenpflichtigen KI-Anfragen.</div>}
     <div className="conversational-entry grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
@@ -98,7 +103,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
           {mode==='direct'&&data.referenceImage&&<label className="block text-sm">Referenz verwenden als<select aria-label="Bildreferenz verwenden als" disabled={busy} value={data.directReferencePurpose??'visual'} onChange={e=>setData(p=>({...p,directReferencePurpose:e.target.value as AppData['directReferencePurpose']}))} className="mt-1 min-h-11 w-full border border-svt-green/30 px-2 bg-white"><option value="visual">Visuelle Referenz</option><option value="logo">Verbindliche Logo-Form für Objekte oder Flaggen</option></select></label>}
           {uploadError&&<p role="alert" className="text-sm text-red-800">{uploadError}</p>}
         </div>
-        <div className="conversational-submit"><PrimaryAction label={mode==='direct'?(isDemoMode?'Beispielbild öffnen':'Bild erstellen'):mode==='inspiration'?(isDemoMode?'Beispielmotive anzeigen':'Motive entwickeln'):'Bild im Arbeitsraum öffnen'}
+        <div className="conversational-submit"><PrimaryAction label={mode==='direct'?(isDemoMode?'Beispielbild öffnen':selectedGallery?'Flyer erstellen':'Bild erstellen'):mode==='inspiration'?(isDemoMode?'Beispielmotive anzeigen':'Motive entwickeln'):'Bild im Arbeitsraum öffnen'}
           loadingLabel={mode==='inspiration'?'Motive werden entwickelt …':'Bild wird vorbereitet …'} state={busy?'loading':canSubmit?'ready':'blocked'}
           onClick={mode==='direct'?onDirect:mode==='inspiration'?onNext:onUseOriginal}/>
         <p className="mt-3 text-xs leading-relaxed text-black/65">{mode==='direct'?'Erstellt genau ein Bild. Höhere Auflösungen benötigen mehr Guthaben. Weitere Formate kannst du später im Flyer-Editor exportieren.':mode==='inspiration'?'Erst Ideen wählen, anschließend bewusst Bilder erzeugen.':'Öffnet das Bild lokal, ohne KI-Aufruf. Änderungen kosten erst Guthaben, wenn du sie beauftragst.'}</p></div>
@@ -106,11 +111,13 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
       {mode!=='upload'&&<aside className="entry-styles min-w-0 border border-svt-green/20 bg-svt-paper p-4 sm:p-5 self-start">
         <p className="t-rail text-svt-green">Bildstil · optional</p><p className="mt-2 text-sm text-black/65">Filmisch und Modernes Foto sind fotorealistisch. Ob antik oder heute, bestimmen deine Bildidee und das Thema.</p>
         <div className="conversational-styles mt-4 grid grid-cols-3 gap-2">
-          {STYLES.map(style=><button key={style.key} aria-pressed={data.styleMode===style.key} type="button" disabled={busy} onClick={()=>setData(p=>({...p,styleMode:style.key}))} className={`min-w-0 border text-left ${data.styleMode===style.key?'border-svt-green ring-1 ring-svt-green bg-svt-green text-svt-cream':'border-svt-green/20 text-svt-green'}`}>
+          {STYLES.map(style=><button key={style.key} aria-pressed={!selectedGallery&&data.styleMode===style.key} type="button" disabled={busy} onClick={()=>setData(p=>({...p,styleMode:style.key,galleryStyleId:undefined}))} className={`min-w-0 border text-left ${!selectedGallery&&data.styleMode===style.key?'border-svt-green ring-1 ring-svt-green bg-svt-green text-svt-cream':'border-svt-green/20 text-svt-green'}`}>
             <img src={'/brand/studio/styles/'+style.asset+'.jpg'} alt={style.label+' Beispielmotiv'} className="aspect-video w-full object-cover" style={style.asset==='editorial'?{objectPosition:'center 72%'}:undefined}/>
             <span className="block px-2 py-2 text-xs sm:text-sm break-words font-semibold">{style.label}<span className="hidden sm:block text-xs font-normal opacity-80">{style.sub}</span></span>
           </button>)}
         </div>
+        <button type="button" disabled={busy} className="gallery-launch" onClick={()=>setGalleryOpen(true)}><Images size={21}/><span className="flex-1">Stilgalerie entdecken<span className="block text-xs font-normal opacity-70">Fertige Flyer ansehen und Stil wählen</span></span><ArrowRight size={18}/></button>
+        {selectedGallery&&<div className="mt-4 rounded-xl border border-svt-green/25 bg-white p-3 text-sm"><strong className="block">Gewählt: {selectedGallery.style}</strong><p className="mt-1 text-black/65">{selectedGallery.title} · Nur Stil, kein Beispielinhalt. Erstellt einen vollständigen Flyer mit KI-Schrift.</p><button type="button" disabled={busy} className="mt-2 min-h-11 underline" onClick={()=>setData(p=>({...p,galleryStyleId:undefined}))}>Stilauswahl entfernen</button></div>}
       </aside>}
     </div>
   </div>;

@@ -7,8 +7,9 @@ export const STEP_LABEL: Record<WorkStep, string> = {
   input:'Thema', brainstorm:'Motivwahl', result:'Rohmotiv', flyer:'Flyer', motion:'Bewegung',
 };
 
-export function briefingKey(data: Pick<AppData,'verse'|'theme'|'userVision'|'styleMode'|'referenceImage'>): string {
+export function briefingKey(data: Pick<AppData,'verse'|'theme'|'userVision'|'styleMode'|'referenceImage'|'galleryStyleId'>): string {
   const values = [data.verse.trim(),data.theme.trim(),data.userVision.trim(),data.styleMode,data.referenceImage ?? ''];
+  if(data.galleryStyleId) values.push(data.galleryStyleId);
   // Identity check only, never security. Avoid writing multi-MB data URLs twice into the draft.
   return values.map(value => {
     let h = 2166136261;

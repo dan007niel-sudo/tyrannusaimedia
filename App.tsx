@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AppData, GenerationState, AspectRatio, Metaphor, FlyerSources } from './types';
+import {galleryEntry,galleryFull} from './utils/gallery';
 import InputSection from './components/InputSection';
 import MetaphorSelection from './components/MetaphorSelection';
 import ImageWorkspace from './components/ImageWorkspace';
@@ -93,7 +94,7 @@ const App: React.FC = () => {
       customRatio: '1:1',
     });
 
-  const currentBriefingKey = useMemo(() => briefingKey(data), [data.verse,data.theme,data.userVision,data.styleMode,data.referenceImage]);
+  const currentBriefingKey = useMemo(() => briefingKey(data), [data.verse,data.theme,data.userVision,data.styleMode,data.referenceImage,data.galleryStyleId]);
   const currentImageKey = imageKey(currentBriefingKey,data.selectedMetaphorId,data);
   const canOpenMotifs = Boolean(data.metaphors.length && data.workflowMarks?.briefing === currentBriefingKey);
   const hasImages = Object.values(data.generatedImages).some(Boolean);
@@ -508,14 +509,15 @@ const App: React.FC = () => {
   // Direct path: one explicit request, without a metaphor-generation call.
   const paidLock = useRef(false);
   const handleDirect = async () => {
-    if (paidLock.current || state.isGenerating || !(data.userVision.trim() || (data.verse.trim() && data.theme.trim()))) return;
+    const gallery=galleryEntry(data.galleryStyleId);
+    if (paidLock.current || state.isGenerating || !(gallery?data.theme.trim():(data.userVision.trim() || (data.verse.trim() && data.theme.trim())))) return;
     if (!allowGeneration()) return;
     paidLock.current=true;
     const ratio=data.directRatio??'16:9';
     const key=formatKey(ratio);
     const reference=canUseReference?data.referenceImage:null;
     const next={...data, referenceImage:reference, metaphors:[], selectedMetaphorId:null,
-      selectedFormats:singleFormat(ratio), customRatio:ratio, imageEditMode:'artwork' as const,
+      selectedFormats:singleFormat(ratio), customRatio:ratio, imageEditMode:gallery?'flyer' as const:'artwork' as const,
       imageVersions:{},editReference:null,importedDimensions:undefined,editPrompts:{},
       teamWeekly:undefined, flyer:resetFlyerContent(data.flyer,data.theme)};
     lastActionRef.current='direct';
@@ -524,9 +526,9 @@ const App: React.FC = () => {
     try {
       let image:string|null;
       if(demoMode) {
-        image=createDemoImages()[key]??createDemoImages().banner;
+        image=gallery?galleryFull(gallery.id):(createDemoImages()[key]??createDemoImages().banner);
       } else {
-        const result=await generateMultiFormatImages(directBrief(data),data.imageSize,[{key,ratio}],data.styleMode,reference,null,null,{directMode:true,referencePurpose:data.directReferencePurpose??'visual'});
+        const result=await generateMultiFormatImages(directBrief(data),data.imageSize,[{key,ratio}],data.styleMode,reference,null,null,{directMode:true,referencePurpose:data.directReferencePurpose??'visual',galleryStyleId:gallery?.id});
         image=result.storedUrls[key]||result.images[key];
         if(!image) throw new Error('Das Bild konnte nicht erstellt werden.');
       }
@@ -707,7 +709,7 @@ const App: React.FC = () => {
   if (!canOpenResult) workflowReasons.result = !canOpenMotifs
     ? 'Erstelle direkt ein Bild, wähle Inspiration oder öffne ein vorhandenes Bild.'
     : !data.selectedMetaphorId ? 'Wähle eine Motividee aus.' : 'Klicke auf „Bilder erzeugen“, um das Rohmotiv für diese Auswahl zu erstellen.';
-  if (data.imageEditMode === 'flyer') workflowReasons.flyer = 'Der hochgeladene Flyer ist bereits fertig. Du kannst ihn direkt herunterladen oder bearbeiten.';
+  if (data.imageEditMode === 'flyer') workflowReasons.flyer = 'Der vollständige Flyer ist bereits fertig. Du kannst ihn direkt herunterladen oder bearbeiten.';
   else if (!canOpenResult) workflowReasons.flyer = 'Für den optionalen Flyer brauchst du zuerst ein Rohmotiv.';
   const before: WorkStep | undefined = state.step === 'brainstorm' ? 'input'
     : state.step === 'result' ? (canOpenMotifs ? 'brainstorm' : 'input') : state.step === 'flyer' ? 'result'

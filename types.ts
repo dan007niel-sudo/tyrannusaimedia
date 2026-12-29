@@ -111,6 +111,7 @@ export type ImageEditMode = "artwork" | "flyer";
 export interface ImageRevision { image: string; instruction: string; ratio?: AspectRatio; parent?:number; }
 
 export interface AppData {
+  galleryStyleId?: string;
   entryMode?: "direct" | "inspiration" | "upload";
   directRatio?: AspectRatio;
   directReferencePurpose?: "logo" | "visual";

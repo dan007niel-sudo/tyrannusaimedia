@@ -40,6 +40,26 @@ class ConversationalWorkflowTests(unittest.TestCase):
           'requests':[{'key':'banner','ratio':'16:9'},{'key':'feed','ratio':'4:5'}]})
         self.assertEqual(r.status_code,400);self.provider.assert_not_called()
 
+    def test_gallery_recipe_passes_own_content_and_poster_mode(self):
+        r=self.http.post('/api/generate-images',headers=self.headers,json={
+          'metaphorPrompt':'Theme: Mut im Alltag\nBible passage: Johannes 3,16','directMode':True,'galleryStyleId':'09',
+          'imageSize':'2K','requests':[{'key':'feed','ratio':'4:5'}]})
+        self.assertEqual(r.status_code,200);self.assertEqual(self.provider.call_count,1)
+        args=self.provider.call_args.kwargs
+        prompt=args['contents'].parts[-1].text
+        self.assertIn('Mut im Alltag',prompt);self.assertIn('Johannes 3,16',prompt)
+        self.assertNotIn('Neu werden',prompt);self.assertNotIn('2. Korinther 5,17',prompt)
+        self.assertIn('finished edge-to-edge Christian poster',prompt)
+        self.assertIn('Conceptual art with physical sculpture',prompt)
+        self.assertEqual(args['config'].image_config.image_size,'2K')
+
+    def test_unknown_gallery_style_rejects_before_model(self):
+        for style,direct in [('99',True),('09',False)]:
+            r=self.http.post('/api/generate-images',headers=self.headers,json={
+              'metaphorPrompt':'new theme','directMode':direct,'galleryStyleId':style,
+              'requests':[{'key':'feed','ratio':'4:5'}]})
+            self.assertEqual(r.status_code,400);self.provider.assert_not_called()
+
     def test_complete_flyer_edit_reference_is_second_image(self):
         r=self.http.post('/api/edit-image',headers=self.headers,json={'imageBase64':image_uri(b'original'),
            'editInstruction':'Add flags to hands','editMode':'flyer','referencePurpose':'logo',

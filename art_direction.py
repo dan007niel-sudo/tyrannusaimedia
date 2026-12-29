@@ -63,3 +63,21 @@ def direct_generation_prompt(brief: str, style: str, ratio: str, reference_purpo
         "Create the requested concrete motif without replacing it with a different metaphor. This is the background artwork, so leave a calm title area and do not invent event titles or text overlays. Explicitly requested logos on physical objects are permitted.",
         STYLE.get(style,STYLE["classic"]),FORMAT.get(ratio,"Protect important details from the edges."),ref,
     )))
+
+
+# Gallery examples are reusable style recipes, not event content.
+import json as _gallery_json
+from pathlib import Path as _GalleryPath
+GALLERY_STYLES = {item["id"]: item["recipe"] for item in _gallery_json.loads(_GalleryPath(__file__).with_name("gallery_catalog.json").read_text(encoding="utf-8"))}
+
+def gallery_poster_prompt(brief: str, gallery_style_id: str, ratio: str, reference_purpose: str | None = None) -> str:
+    style_recipe = GALLERY_STYLES[gallery_style_id]
+    return "\n\n".join(filter(None,(
+        "Create a finished edge-to-edge Christian poster, not background-only artwork. Render only the event title and Bible passage provided by the user, and event details or additional text only if explicitly supplied. Spell all wording exactly; do not invent a date, names, quotes, addresses or logos. The Theme field is the title, unless the user explicitly specified another title.",
+        brief,
+        "Visual and typographic direction: "+style_recipe,
+        "Apply the direction to the user's own theme, not the sample gallery content. Premium editorial art direction, legible type, purposeful hierarchy and generous safe margins, clear contrast. Do not cut through figures with abrupt horizontal masks; intentionally full-bleed elements extend to the canvas edge. No mockup, margin frame, generated logo or watermark.",
+        f"Canvas {ratio}. Keep all important typography within safe margins.",
+        "The user's attached visual reference is for explicitly requested cues only; avoid copying unrelated text or imagery." if reference_purpose == "visual" else
+        "The user's attached logo is authoritative only for explicitly requested logo details on physical objects; do not invent a new brand mark." if reference_purpose == "logo" else ""
+    )))

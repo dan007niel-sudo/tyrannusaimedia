@@ -403,7 +403,7 @@ IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-3")
 
 # ─── Constants (from original constants.ts) ───────────────────────────────────
 
-from art_direction import direct_generation_prompt, targeted_edit_prompt, generation_prompt, edit_prompt
+from art_direction import gallery_poster_prompt, GALLERY_STYLES, direct_generation_prompt, targeted_edit_prompt, generation_prompt, edit_prompt
 ArtStyle = Literal["classic", "modern", "illustrated"]
 
 SYSTEM_INSTRUCTION_BRAINSTORM = """
@@ -446,6 +446,7 @@ class GenerateImagesRequest(BaseModel):
     projectId: str | None = None
     metaphorId: str | None = None
     directMode: bool = False
+    galleryStyleId: str | None = Field(default=None, max_length=8)
     referencePurpose: Literal["logo", "visual"] = "visual"
 
 
@@ -956,9 +957,11 @@ async def _generate_single_image(
     label: str,
     direct_mode: bool = False,
     reference_purpose: str = "visual",
+    gallery_style_id: str | None = None,
 ) -> tuple[str, bytes]:
     """Generate one image and return (mime_type, raw_bytes). Includes timeout and safety checks."""
-    full_prompt = (direct_generation_prompt(prompt, style_mode, aspect_ratio, reference_purpose if reference_part is not None else None)
+    full_prompt = (gallery_poster_prompt(prompt, gallery_style_id, aspect_ratio, reference_purpose if reference_part is not None else None)
+                   if gallery_style_id else direct_generation_prompt(prompt, style_mode, aspect_ratio, reference_purpose if reference_part is not None else None)
                    if direct_mode else generation_prompt(prompt, style_mode, aspect_ratio, reference_part is not None))
 
     parts = []
@@ -1041,7 +1044,7 @@ async def _generate_and_store(
     mime_type, raw_bytes = await _generate_single_image(
         req.metaphorPrompt, req.imageSize, fmt.ratio, req.styleMode,
         reference_part, timing, fmt.key,
-        **({"direct_mode": True, "reference_purpose": req.referencePurpose} if req.directMode else {}),
+        **({"direct_mode": True, "reference_purpose": req.referencePurpose, **({"gallery_style_id": req.galleryStyleId} if req.galleryStyleId else {})} if req.directMode else {}),
     )
     if supabase_client and not TEAM_PRIVATE_ARTWORK:
         upload_started = time.perf_counter()
@@ -1064,6 +1067,9 @@ async def api_generate_images(req: GenerateImagesRequest, _: None = Depends(ensu
         raise HTTPException(status_code=400, detail="Bitte mindestens ein Format auswählen.")
     if req.directMode and len(req.requests) != 1:
         raise structured_error(400, "Direkter Einstieg erzeugt genau ein Bild.", "UPLOAD_INVALID", False)
+
+    if req.galleryStyleId is not None and (not req.directMode or req.galleryStyleId not in GALLERY_STYLES):
+        raise structured_error(400, "Ungültiger Galeriestil.", "UPLOAD_INVALID", False)
 
     timing = ServerTiming()
     # Referenzbild EINMAL pruefen und dekodieren, nicht je Format.

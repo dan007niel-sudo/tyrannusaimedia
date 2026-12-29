@@ -274,13 +274,13 @@ const FlyerWorkspace: React.FC<FlyerWorkspaceProps> = ({ sources, spec, onSpecCh
           onClick={onBack}
           className="svt-press t-rail -ml-1 inline-flex min-h-[44px] items-center gap-2 px-1 text-black/55 hover:text-black"
         >
-          <ChevronLeft size={14} aria-hidden="true" /> Zurück zum Bild
+          <ChevronLeft size={14} aria-hidden="true" /> Zurück zum Bild · Motiv ändern
         </button>
         <h1 className="t-titel mt-4 text-[clamp(2.25rem,5vw,3.75rem)] text-black">
           Dein Flyer-Entwurf.
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-black/65">
-          Die Vorschau zeigt, wie Motiv, Schrift und Logo zusammenspielen. Prüfe Titel, Termin und Ort, bevor du den Flyer herunterlädst.
+          Die Vorschau zeigt, wie Motiv, Schrift und Logo zusammenspielen. Bei einer Bildänderung bleibt dein Textlayout erhalten. Prüfe Titel, Termin und Ort, bevor du den Flyer herunterlädst.
         </p>
         <p className="mt-2 max-w-2xl text-[14px] text-black/55">
           Optional: Das Bild lässt sich auch ohne Flyer herunterladen — unten in der Vorschau oder zurück im Bild-Schritt.

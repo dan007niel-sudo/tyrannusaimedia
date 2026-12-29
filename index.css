@@ -950,3 +950,69 @@ summary::-webkit-details-marker {
   [data-design=bildraum-c] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select) { font-size:max(16px,1em); }
   #bildraum-flyer-preview { scroll-margin-top:155px; }
 }
+
+/* Conversational studio: preserve the existing Tyrannus identity, remove
+   the decorative room backdrop where it competes with the actual work. */
+.bildraum-stage-input,.bildraum-stage-result {
+  padding:0; gap:20px; min-height:0;
+  grid-template-rows:auto;
+}
+.bildraum-stage-input {grid-template-columns:minmax(0,1fr);grid-template-areas:'dock';}
+.bildraum-stage-input .bildraum-intro,.bildraum-stage-input .bildraum-art-sample,.bildraum-stage-input .bildraum-backdrop,
+.bildraum-stage-result .bildraum-intro,.bildraum-stage-result .bildraum-backdrop {display:none;}
+.bildraum-stage-result {grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr);grid-template-areas:'stage dock';}
+.bildraum-stage-input .bildraum-dock,.bildraum-stage-result .bildraum-dock {
+  --room-ink:#172d24;--room-muted:#385347;--room-field:#fff;--room-edge:#8fa79b;
+  max-width:none;align-self:start;justify-self:stretch;color:#172d24;
+  background:#fbfaf7;border:1px solid #d6c3a3;border-radius:16px;box-shadow:none;padding:clamp(16px,2.4vw,30px);
+}
+.bildraum-stage-input .bildraum-dock .studio-work-input .conversational-entry {grid-template-columns:minmax(0,1fr);gap:22px;}
+@media(min-width:1050px){
+  .bildraum-stage-input .bildraum-dock .studio-work-input .conversational-entry {grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);}
+  .conversational-entry .conversational-styles {grid-template-columns:minmax(0,1fr);}
+  .conversational-entry .conversational-styles button {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;}
+  .bildraum-stage-result .bildraum-stage-preview {position:sticky;top:104px;align-self:start;margin:0;}
+}
+.bildraum-stage-input .bildraum-dock input,.bildraum-stage-input .bildraum-dock textarea,.bildraum-stage-input .bildraum-dock select,
+.bildraum-stage-result .bildraum-dock input,.bildraum-stage-result .bildraum-dock textarea,.bildraum-stage-result .bildraum-dock select {color-scheme:light;}
+.bildraum-stage-input .bildraum-dock :is(input,textarea)::placeholder,.bildraum-stage-result .bildraum-dock :is(input,textarea)::placeholder {color:#68776e;}
+.bildraum-stage-input .bildraum-dock button[aria-pressed=true],.bildraum-stage-result .bildraum-dock button[aria-pressed=true] {
+  background:#1f3a2e;color:#fff;outline:1px solid #1f3a2e;
+}
+.bildraum-stage-result .bildraum-dock button[aria-pressed=false] {background:white;color:#1f3a2e;}
+.bildraum-stage-result .bildraum-dock .studio-work-result button:hover:not([disabled]) {background:#e2ebe4;color:#172d24;}
+.bildraum-stage-result .bildraum-dock .studio-work-result button.bg-svt-green:not([disabled]) {background:#1f3a2e;color:#fff;}
+.bildraum-stage-result .bildraum-stage-preview {margin-top:0;}
+.bildraum-stage-result .bildraum-preview-body img {max-height:70vh!important;}
+.bildraum-stage-result .bildraum-preview-body > div {min-width:0;}
+.bildraum-stage-input .bildraum-motion-shortcut button {color:#1f3a2e!important;}
+.bildraum-stage-input .bildraum-dock :where(button, input, textarea, select, summary, a):focus-visible,
+.bildraum-stage-result .bildraum-dock :where(button, input, textarea, select, summary, a):focus-visible {outline:2px solid #1f3a2e;outline-offset:3px;}
+@media(max-width:860px){
+  .bildraum-stage-result {grid-template-columns:minmax(0,1fr);grid-template-areas:'stage' 'dock' !important;}
+  .bildraum-stage-result .bildraum-preview-body img {max-height:52vh!important;}
+}
+.bildraum-stage-input .studio-work-heading > *, .bildraum-stage-result .studio-work-result .svt-stagger > *,
+.bildraum-stage-result .bildraum-preview-body img {animation:none!important;opacity:1;filter:none;clip-path:none;transform:none;}
+.bildraum-stage-result .bildraum-result-tools :is(button,a).bg-svt-green :is(span,svg),
+.bildraum-stage-result .bildraum-result-tools :is(button,a).bg-svt-green {color:#fff!important;}
+.bildraum-stage-result .bildraum-result-tools button:disabled {opacity:.55;}
+.bildraum-stage-result .bildraum-preview-body > div:last-child {min-height:0;padding:12px;}
+@media(max-width:1049px){
+  .bildraum-stage-input .conversational-entry > section {display:contents!important;}
+  .bildraum-stage-input .conversational-entry > aside {order:1;}
+  .bildraum-stage-input .conversational-submit {order:2;}
+  .bildraum-stage-input .conversational-entry {gap:18px!important;}
+  .bildraum-stage-input .conversational-entry > * {margin-top:0!important;}
+}
+@media(max-width:640px){
+  .bildraum-stage-result .bildraum-preview-body > div:last-child {padding:8px;}
+  .studio-app:has(.bildraum-stage-result) .bildraum-workflow-nav {position:relative;}
+}
+@media(max-width:860px){
+  .bildraum-stage-flyer {grid-template-areas:'stage' 'dock' !important;}
+}
+@media(max-width:640px){
+  .bildraum-workflow-steps.steps-3{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .bildraum-workflow-steps.steps-2{grid-template-columns:repeat(2,minmax(0,1fr));}
+}

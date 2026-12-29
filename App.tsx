@@ -21,6 +21,7 @@ import TeamWeeklyProjects from './components/TeamWeeklyProjects';
 import { saveWeekly, WeeklyError, openWeekly, WeeklyRef } from './services/teamWeekly';
 type TeamBoundData = AppData & { teamWeekly?: WeeklyRef; workflowMarks?: WorkflowMarks };
 import { normalizeFlyerSpec, resetFlyerContent } from './utils/flyer';
+import { directBrief, formatKey, singleFormat, inspectImage } from './utils/imageWorkflow';
 
 // Selten gebrauchte Teile laden erst bei Bedarf: Bewegtbild (Renderer +
 // mp4-muxer), Historie und Reserveverwaltung. Das Startbundle bleibt schlank.
@@ -80,10 +81,12 @@ const App: React.FC = () => {
       generatedImages: {},
       generatedImageErrors: {},
       editPrompts: {},
-      imageSize: '2K',
+      imageSize: '1K',
+      directRatio: '16:9',
+      entryMode: 'direct',
       selectedFormats: {
-        feed: true,
-        story: true,
+        feed: false,
+        story: false,
         banner: true,
         custom: false,
       },
@@ -119,7 +122,7 @@ const App: React.FC = () => {
   const [appError, setAppError] = useState<AppError | null>(null);
 
   // Track last action for retry
-  const lastActionRef = useRef<'brainstorm' | 'generate' | null>(null);
+  const lastActionRef = useRef<'brainstorm' | 'generate' | 'direct' | null>(null);
 
   // Project history panel
   const [previewTarget, attachPreview] = useState<HTMLDivElement | null>(null);
@@ -287,6 +290,7 @@ const App: React.FC = () => {
     setData(prev => { const loaded: TeamBoundData = ({
       ...prev,
       ...partialData,
+      imageEditMode:'artwork', imageVersions:{}, editReference:null, importedDimensions:undefined, editPrompts:{},
       teamWeekly: undefined,
       metaphors,
       selectedMetaphorId: metaphors.length > 0 ? metaphors[0].id : null,
@@ -330,7 +334,7 @@ const App: React.FC = () => {
       styleMode: project.style, flyer: layout,
       metaphors: project.motif ? [project.motif] : [],
       selectedMetaphorId: project.motif?.id ?? null,
-      referenceImage:null, editPrompts:{}, generatedImages:images, generatedImageErrors:{},
+      referenceImage:null, editPrompts:{}, generatedImages:images, generatedImageErrors:{}, imageEditMode:'artwork', imageVersions:{}, editReference:null, importedDimensions:undefined,
     }); return {...loaded,workflowMarks:restoredMarks(loaded)}; });
     setState({step:workflow,isGenerating:false,error:null});
     window.scrollTo(0,0);
@@ -382,6 +386,8 @@ const App: React.FC = () => {
         selectedMetaphorId: DEMO_METAPHORS[0].id,
         workflowMarks: {briefing:requestBriefing,image:null},
         generatedImages:{},
+        imageVersions:{}, editReference:null, importedDimensions:undefined, imageEditMode:'artwork',
+        selectedFormats:singleFormat(prev.directRatio??'16:9'), customRatio:prev.directRatio??'16:9',
         generatedImageErrors: {},
       }));
       setCurrentProjectId(null);
@@ -402,6 +408,8 @@ const App: React.FC = () => {
       setData(prev => ({
         ...prev, metaphors: result.metaphors, selectedMetaphorId: null,
         generatedImages:{}, generatedImageErrors:{},
+        imageVersions:{}, editReference:null, importedDimensions:undefined, imageEditMode:'artwork',
+        selectedFormats:singleFormat(prev.directRatio??'16:9'), customRatio:prev.directRatio??'16:9',
         referenceImage:canUseReference ? prev.referenceImage : null,
         workflowMarks:{briefing:requestBriefing,image:null},
       }));
@@ -449,7 +457,7 @@ const App: React.FC = () => {
       window.setTimeout(() => {
         setData(prev => ({
           ...prev,
-          generatedImages: selectedImages,
+          generatedImages: selectedImages, imageVersions:{}, editReference:null, importedDimensions:undefined, imageEditMode:'artwork',
           workflowMarks:{briefing:currentBriefingKey,image:requestImage},
           generatedImageErrors: {},
           flyer: resetFlyerContent(prev.flyer, prev.theme),
@@ -485,7 +493,7 @@ const App: React.FC = () => {
       );
       setData(prev => ({
         ...prev,
-        generatedImages,
+        generatedImages, imageVersions:{}, editReference:null, importedDimensions:undefined, imageEditMode:'artwork',
         generatedImageErrors: result.errors,
         workflowMarks:{briefing:currentBriefingKey,image:requestImage},
         flyer: resetFlyerContent(prev.flyer, prev.theme),
@@ -497,35 +505,71 @@ const App: React.FC = () => {
     }
   }, [data.metaphors, data.selectedMetaphorId, data.imageSize, data.selectedFormats, data.customRatio, data.styleMode, data.referenceImage, currentProjectId, demoMode, currentImageKey, currentBriefingKey, canOpenMotifs, state.isGenerating, canUseReference, allowGeneration]);
 
-  // Defined after both paid actions so the callback always sees their current
-  // closures. The previous empty dependency list retried the first render's
-  // stale form data.
-  const handleRetry = useCallback(() => {
+  // Direct path: one explicit request, without a metaphor-generation call.
+  const paidLock = useRef(false);
+  const handleDirect = async () => {
+    if (paidLock.current || state.isGenerating || !(data.userVision.trim() || (data.verse.trim() && data.theme.trim()))) return;
+    if (!allowGeneration()) return;
+    paidLock.current=true;
+    const ratio=data.directRatio??'16:9';
+    const key=formatKey(ratio);
+    const reference=canUseReference?data.referenceImage:null;
+    const next={...data, referenceImage:reference, metaphors:[], selectedMetaphorId:null,
+      selectedFormats:singleFormat(ratio), customRatio:ratio, imageEditMode:'artwork' as const,
+      imageVersions:{},editReference:null,importedDimensions:undefined,editPrompts:{},
+      teamWeekly:undefined, flyer:resetFlyerContent(data.flyer,data.theme)};
+    lastActionRef.current='direct';
+    clearError();
+    setState(p=>({...p,isGenerating:true,error:null}));
+    try {
+      let image:string|null;
+      if(demoMode) {
+        image=createDemoImages()[key]??createDemoImages().banner;
+      } else {
+        const result=await generateMultiFormatImages(directBrief(data),data.imageSize,[{key,ratio}],data.styleMode,reference,null,null,{directMode:true,referencePurpose:data.directReferencePurpose??'visual'});
+        image=result.storedUrls[key]||result.images[key];
+        if(!image) throw new Error('Das Bild konnte nicht erstellt werden.');
+      }
+      const briefing=briefingKey(next);
+      setData({...next,generatedImages:{[key]:image},generatedImageErrors:{},
+        workflowMarks:{briefing,image:imageKey(briefing,null,next)}});
+      setCurrentProjectId(null);setFlyerSources(null);setResultKey(key);
+      setState(p=>({...p,step:'result',isGenerating:false,error:null}));
+    } catch (error) {handleError(error);}
+    finally {paidLock.current=false;}
+  };
+
+  const handleRetry = () => {
     clearError();
     if (lastActionRef.current === 'brainstorm') handleBrainstorm();
     else if (lastActionRef.current === 'generate') handleGenerateImage();
-  }, [handleBrainstorm, handleGenerateImage]);
+    else if (lastActionRef.current === 'direct') void handleDirect();
+  };
 
-  // ─── Render Content ──────────────────────────────────────────────────────
-
-  const handleUseOriginalPhoto = () => {
-    if (!data.referenceImage || !data.verse.trim() || !data.theme.trim() || state.isGenerating || demoMode) return;
+  // Open the existing image locally. The actual aspect ratio, not the Feed
+  // default, determines the next editing request.
+  const handleUseOriginalPhoto = async () => {
+    if (!data.referenceImage || !canUseReference || state.isGenerating || paidLock.current) return;
+    const source=data.referenceImage;
+    paidLock.current=true;
     clearError();
-    const next = {
-      ...data,
-      referenceImage: null,
-      styleMode: 'classic' as const,
-      metaphors: [],
-      selectedMetaphorId: null,
-      generatedImages: {feed:data.referenceImage},
-      generatedImageErrors: {},
-      flyer: resetFlyerContent(data.flyer,data.theme),
-    };
-    const briefing = briefingKey(next);
-    setData({...next,workflowMarks:{briefing,image:imageKey(briefing,null,next)}});
-    setCurrentProjectId(null);
-    setFlyerSources(null);
-    setState(prev => ({...prev,step:'result',error:null}));
+    setState(p=>({...p,isGenerating:true,error:null}));
+    try {
+      const dims=await inspectImage(source);
+      const key=formatKey(dims.ratio);
+      const next = {
+        ...data, referenceImage:null, metaphors:[], selectedMetaphorId:null,
+        selectedFormats:singleFormat(dims.ratio),customRatio:dims.ratio,
+        importedDimensions:dims, imageEditMode:data.imageEditMode??'flyer' as const,
+        generatedImages:{[key]:source}, generatedImageErrors:{}, imageVersions:{},
+        editReference:null, editPrompts:{}, teamWeekly:undefined, flyer:resetFlyerContent(data.flyer,data.theme),
+      };
+      const briefing=briefingKey(next);
+      setData({...next,workflowMarks:{briefing,image:imageKey(briefing,null,next)}});
+      setCurrentProjectId(null);setFlyerSources(null);setResultKey(key);
+      setState(p=>({...p,step:'result',isGenerating:false,error:null}));
+    } catch(error){handleError(error);}
+    finally{paidLock.current=false;}
   };
 
   const renderContent = () => {
@@ -535,6 +579,7 @@ const App: React.FC = () => {
           data={data}
           setData={setData}
           onNext={handleBrainstorm}
+          onDirect={handleDirect}
           onUseOriginal={handleUseOriginalPhoto}
           isLoading={state.isGenerating}
           isDemoMode={demoMode}
@@ -566,9 +611,11 @@ const App: React.FC = () => {
             onBack={() => goToWorkStep(canOpenMotifs ? 'brainstorm' : 'input')}
             isDemoMode={demoMode}
             onAccessDenied={requireAccess}
+            referenceAllowed={canUseReference}
+            onBusyChange={busy=>setState(p=>({...p,isGenerating:busy}))}
             onActiveKeyChange={setResultKey}
           />
-          {firstImage && (
+          {firstImage && data.imageEditMode !== 'flyer' && (
             <div className="mt-12 border-t border-svt-green/15 pt-10">
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -649,7 +696,7 @@ const App: React.FC = () => {
       );
     }
 
-    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} onUseOriginal={handleUseOriginalPhoto} isLoading={state.isGenerating} isDemoMode={demoMode} referenceAllowed={canUseReference} />;
+    return <InputSection data={data} setData={setData} onNext={handleBrainstorm} onDirect={handleDirect} onUseOriginal={handleUseOriginalPhoto} isLoading={state.isGenerating} isDemoMode={demoMode} referenceAllowed={canUseReference} />;
   };
 
   const availableImage = data.generatedImages[resultKey] ?? data.generatedImages.feed ?? Object.values(data.generatedImages).find(Boolean);
@@ -658,18 +705,19 @@ const App: React.FC = () => {
     ? 'Trage Bibelstelle und Thema ein. Klicke dann auf „Motive entwickeln“.'
     : 'Klicke auf „Motive entwickeln“, um Bildideen für dieses Briefing zu erhalten.';
   if (!canOpenResult) workflowReasons.result = !canOpenMotifs
-    ? 'Für dieses Briefing muss zuerst eine Motividee entwickelt werden.'
+    ? 'Erstelle direkt ein Bild, wähle Inspiration oder öffne ein vorhandenes Bild.'
     : !data.selectedMetaphorId ? 'Wähle eine Motividee aus.' : 'Klicke auf „Bilder erzeugen“, um das Rohmotiv für diese Auswahl zu erstellen.';
-  if (!canOpenResult) workflowReasons.flyer = 'Für den optionalen Flyer brauchst du zuerst ein Rohmotiv.';
+  if (data.imageEditMode === 'flyer') workflowReasons.flyer = 'Der hochgeladene Flyer ist bereits fertig. Du kannst ihn direkt herunterladen oder bearbeiten.';
+  else if (!canOpenResult) workflowReasons.flyer = 'Für den optionalen Flyer brauchst du zuerst ein Rohmotiv.';
   const before: WorkStep | undefined = state.step === 'brainstorm' ? 'input'
     : state.step === 'result' ? (canOpenMotifs ? 'brainstorm' : 'input') : state.step === 'flyer' ? 'result'
     : state.step === 'motion' ? (workflowReasons[motionBack.current] ? 'input' : motionBack.current) : undefined;
-  const after: WorkStep | undefined = state.step === 'input' ? 'brainstorm'
+  const after: WorkStep | undefined = state.step === 'input' ? (data.entryMode==='inspiration' ? 'brainstorm' : undefined)
     : state.step === 'brainstorm' ? 'result' : state.step === 'result' ? 'flyer' : undefined;
   const goToWorkStep = (step: WorkStep) => {
     if (state.isGenerating || weeklySaving || workflowReasons[step] || step === state.step) return;
     if (step === 'flyer' && availableImage) {
-      openFlyer(flyerSources ?? { feed:data.generatedImages.feed ?? availableImage, story:data.generatedImages.story ?? null, banner:data.generatedImages.banner ?? null });
+      openFlyer({ feed:data.generatedImages.feed ?? availableImage, story:data.generatedImages.story ?? null, banner:data.generatedImages.banner ?? null });
       return;
     }
     clearError();
@@ -677,6 +725,7 @@ const App: React.FC = () => {
   };
   const showWork = () => setStudioView('work');
   const selectView = (view: StudioView) => {
+    if(state.isGenerating||weeklySaving)return;
     if (view === 'library') {
       if (weeklyProjects && hasTeamToken) { if (!weeklySaving && !state.isGenerating) setWeeksOpen(true); }
       else setHistoryOpen(true);
@@ -724,10 +773,10 @@ const App: React.FC = () => {
         {!demoMode && (existingDraft || invalidDraft) ? <DraftControls existingDraft={existingDraft} invalidDraft={invalidDraft} saveState={draftSaveState} error={draftError}
           onSave={saveCurrentDraft} onRestore={() => { restoreExistingDraft(); showWork(); }} onDiscard={discardExistingDraft} /> : null}
         {studioView === 'work' && !showAccessGate && <WorkflowNav current={state.step} before={before} after={after}
-          reasons={workflowReasons} waiting={state.isGenerating || weeklySaving} navigate={goToWorkStep}/>}
+          reasons={workflowReasons} waiting={state.isGenerating || weeklySaving} navigate={goToWorkStep} skipMotifs={state.step!=='brainstorm'&&!canOpenMotifs&&data.entryMode!=='inspiration'} finishAtImage={data.imageEditMode==='flyer'&&canOpenResult}/>}
         {!showAccessGate && <main className="studio-main-content">
           {studioView === 'overview' ? <StudioOverview onWork={showWork}
-            onFlyer={availableImage && canOpenResult ? () => openFlyer({ feed: data.generatedImages.feed ?? availableImage, story: data.generatedImages.story ?? null, banner: data.generatedImages.banner ?? null }) : undefined}
+            onFlyer={availableImage && canOpenResult && data.imageEditMode !== 'flyer' ? () => openFlyer({ feed: data.generatedImages.feed ?? availableImage, story: data.generatedImages.story ?? null, banner: data.generatedImages.banner ?? null }) : undefined}
             onMotion={() => openMotion(null)} /> :
           <BildraumFrame step={state.step} art={availableImage} attachPreview={attachPreview}>
           <div className={'studio-work studio-work-' + state.step}>

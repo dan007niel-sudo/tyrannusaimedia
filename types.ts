@@ -107,7 +107,19 @@ export interface FlyerSources {
   banner?: string | null;
 }
 
+export type ImageEditMode = "artwork" | "flyer";
+export interface ImageRevision { image: string; instruction: string; ratio?: AspectRatio; parent?:number; }
+
 export interface AppData {
+  entryMode?: "direct" | "inspiration" | "upload";
+  directRatio?: AspectRatio;
+  directReferencePurpose?: "logo" | "visual";
+  imageEditMode?: ImageEditMode;
+  imageVersions?: Record<string, ImageRevision[]>;
+  /** Original upload aspect ratio, including unsupported ratios. */
+  importedDimensions?: {width:number;height:number;exact:boolean;ratio:AspectRatio};
+  editReference?: string | null;
+  editReferencePurpose?: "logo" | "visual";
   verse: string;
   theme: string;
   userVision: string; // Specific user requests

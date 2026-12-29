@@ -188,12 +188,13 @@ export const generateMultiFormatImages = async (
   referenceImage: string | null = null,
   projectId: string | null = null,
   metaphorId: string | null = null,
+  direct?: { directMode: true; referencePurpose: 'logo' | 'visual' },
 ): Promise<{ images: GeneratedImages; storedUrls: Record<string, string>; errors: Record<string, AppError> }> => {
   try {
     const response = await fetchWithTimeout(apiUrl("/api/generate-images"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...teamAuthHeaders() },
-      body: JSON.stringify({ metaphorPrompt, imageSize: size, requests, styleMode, referenceImage, projectId, metaphorId }),
+      body: JSON.stringify({ metaphorPrompt, imageSize: size, requests, styleMode, referenceImage, projectId, metaphorId, ...direct }),
     }, IMAGE_GEN_TIMEOUT_MS);
     const data = await handleResponse(response);
     return { images: data.images, storedUrls: data.storedUrls || {}, errors: data.errors || {} };
@@ -207,7 +208,7 @@ export const generateMultiFormatImages = async (
 export const editImage = async (
   currentImageBase64: string,
   editInstruction: string,
-  options: { styleMode?: AppData["styleMode"]; aspectRatio: AspectRatio; imageSize: ImageSize }
+  options: { styleMode?: AppData["styleMode"]; aspectRatio: AspectRatio; imageSize: ImageSize; editMode?: AppData["imageEditMode"]; referenceImage?: string | null; referencePurpose?: AppData["editReferencePurpose"] }
 ): Promise<string> => {
   try {
     const response = await fetchWithTimeout(apiUrl("/api/edit-image"), {

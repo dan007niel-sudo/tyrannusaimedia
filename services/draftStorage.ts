@@ -57,6 +57,14 @@ function isSavedDraft(value: unknown): value is SavedDraft {
     || !['feed', 'story', 'banner', 'custom'].every(key => typeof data.selectedFormats[key] === 'boolean')) return false;
   if (typeof data.customRatio !== 'string' || !RATIOS.has(data.customRatio)) return false;
   if (!isStringMap(data.editPrompts)) return false;
+  if (data.entryMode !== undefined && !['direct','inspiration','upload'].includes(String(data.entryMode))) return false;
+  if (data.imageEditMode !== undefined && !['artwork','flyer'].includes(String(data.imageEditMode))) return false;
+  if (data.directRatio !== undefined && !RATIOS.has(String(data.directRatio))) return false;
+  if (data.directReferencePurpose !== undefined && !['logo','visual'].includes(String(data.directReferencePurpose))) return false;
+  if (data.editReference != null && typeof data.editReference !== 'string') return false;
+  if (data.editReferencePurpose !== undefined && !['logo','visual'].includes(String(data.editReferencePurpose))) return false;
+  if (data.imageVersions !== undefined && (!isRecord(data.imageVersions)||!Object.values(data.imageVersions).every(versions=>Array.isArray(versions)&&versions.every((v,i)=>isRecord(v)&&typeof v.image==='string'&&typeof v.instruction==='string'&&(v.ratio===undefined||RATIOS.has(String(v.ratio)))&&(v.parent===undefined||(typeof v.parent==='number'&&Number.isInteger(v.parent)&&v.parent>=0&&v.parent<i)))))) return false;
+  if (data.importedDimensions !== undefined && (!isRecord(data.importedDimensions)||typeof data.importedDimensions.width!=='number'||typeof data.importedDimensions.height!=='number'||typeof data.importedDimensions.exact!=='boolean'||!RATIOS.has(String(data.importedDimensions.ratio)))) return false;
   return true;
 }
 

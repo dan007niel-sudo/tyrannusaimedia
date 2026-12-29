@@ -71,7 +71,7 @@ export interface MotionSettings {
 
 // ─── Flyer (Titel, Termin, Adresse auf dem KI-Bild) ──────────────────────────
 
-export type FlyerTitleStyle = 'brand' | 'highlight' | 'serif';
+export type FlyerTitleStyle = 'brand' | 'highlight' | 'serif' | 'modern' | 'minimal' | 'black' | 'condensed' | 'editorial' | 'displaySerif';
 export type FlyerLogo = 'dach-wortmarke' | 'dach' | 'gestapelt' | 'none';
 
 export interface FlyerSpec {
@@ -85,6 +85,10 @@ export interface FlyerSpec {
   city: string;
   /** brand = Montserrat Bold (Guideline-Titel), highlight = Bebas Neue, serif = Lora. */
   style: FlyerTitleStyle;
+  titleCase?: 'upper'|'original';
+  titleAlign?: 'left'|'center'|'right';
+  titleTracking?: number; // percent of font size; omitted = preset
+  titleColor?: import('./utils/typography').TitleColor;
   tone: 'auto' | 'light' | 'dark';
   logo: FlyerLogo;
   /** Logobreite als Anteil der Flyerbreite (Banner: der Hoehe). */
@@ -112,6 +116,7 @@ export interface ImageRevision { image: string; instruction: string; ratio?: Asp
 
 export interface AppData {
   galleryStyleId?: string;
+  galleryOutput?: 'poster'|'editable';
   entryMode?: "direct" | "inspiration" | "upload";
   directRatio?: AspectRatio;
   directReferencePurpose?: "logo" | "visual";

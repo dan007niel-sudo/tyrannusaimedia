@@ -10,6 +10,7 @@ import { loadImage } from '../services/motionRenderer';
 import { FlyerFormat, canvasToPngBlob, releaseCanvas, renderFlyer } from '../services/flyerRenderer';
 import { clampLogoWidth, flyerFilename, formatFlyerDay, formatFlyerTime, nextWeekday, parseIsoDate } from '../utils/flyer';
 import { ShareGestureError, saveBlob } from '../utils/saveFile';
+import {TITLE_FONT,TITLE_STYLES,TITLE_COLORS,TITLE_COLOR_KEYS} from '../utils/typography';
 
 interface FlyerWorkspaceProps {
   sources: FlyerSources;
@@ -325,9 +326,9 @@ const FlyerWorkspace: React.FC<FlyerWorkspaceProps> = ({ sources, spec, onSpecCh
             <div className="space-y-4">
               <div>
                 <label htmlFor="flyer-title" className="t-rail mb-2 block text-black/70">Titel</label>
-                <input
+                <textarea
                   id="flyer-title"
-                  type="text"
+                  rows={2}
                   value={spec.title}
                   onChange={e => update({ title: e.target.value })}
                   placeholder="z. B. SALBUNG"
@@ -347,7 +348,7 @@ const FlyerWorkspace: React.FC<FlyerWorkspaceProps> = ({ sources, spec, onSpecCh
                   className={INPUT_CLASS}
                 />
               </div>
-              <p className="text-[13px] text-black/55">Titel und Untertitel stehen auf dem Flyer in Großbuchstaben.</p>
+              <p className="text-[13px] text-black/55">Titel: Zeilenumbrüche sind möglich. Groß-/Kleinschreibung kannst du bei Schrift & Feinschliff wählen.</p>
             </div>
           </RailSection>
 
@@ -371,18 +372,32 @@ const FlyerWorkspace: React.FC<FlyerWorkspaceProps> = ({ sources, spec, onSpecCh
             <div className="space-y-6">
               <div>
                 <p className="t-rail mb-2 text-black/70">Schrift</p>
-                <SegmentGroup
-                  label="Titelschrift"
-                  value={spec.style}
-                  onChange={style => update({ style })}
-                  options={[
-                    { key: 'brand', label: 'Marke' },
-                    { key: 'highlight', label: 'Highlight' },
-                    { key: 'serif', label: 'Serife (bisherige Flyer)' },
-                  ]}
-                />
-                <p className="mt-2 text-[13px] text-black/55">Marke = Montserrat Bold aus der Markenrichtlinie, Highlight = Bebas Neue.</p>
+                <div className="flyer-typography-grid" role="group" aria-label="Titelschrift">
+                  {TITLE_STYLES.map(style=>{const font=TITLE_FONT[style];return <button type="button" className="flyer-font-option" key={style} aria-pressed={spec.style===style} aria-label={font.label} onClick={()=>update({style,titleTracking:undefined})}>
+                    <span className="flyer-font-sample" style={{fontFamily:font.family,fontWeight:font.weight,letterSpacing:font.tracking+'em'}}>{style==='highlight'||style==='condensed'?'LICHT':'Licht'}</span>
+                    <strong>{font.label}</strong><small>{font.character}</small>
+                  </button>})}
+                </div>
+                <p className="mt-2 text-[13px] text-black/55">Echte lokal geladene Schriften. Montserrat Bold und Bebas Neue bleiben die Markenschriften; die übrigen sind passende kreative Varianten.</p>
               </div>
+              <div>
+                <p className="t-rail mb-2 text-black/70">Schreibweise</p>
+                <SegmentGroup label="Schreibweise" value={spec.titleCase??'upper'} onChange={titleCase=>update({titleCase})} options={[{key:'upper',label:'GROSS'},{key:'original',label:'Wie eingegeben'}]}/>
+              </div>
+              <div>
+                <p className="t-rail mb-2 text-black/70">Ausrichtung Titel</p>
+                <SegmentGroup label="Ausrichtung Titel" value={spec.titleAlign??'center'} onChange={titleAlign=>update({titleAlign})} options={[{key:'left',label:'Links'},{key:'center',label:'Mitte'},{key:'right',label:'Rechts'}]}/>
+              </div>
+              <div>
+                <label htmlFor="title-tracking" className="t-rail block text-black/70">Buchstabenabstand <span className="normal-case">{typeof spec.titleTracking==='number'?spec.titleTracking+' %':'Schriftstandard'}</span></label>
+                <div className="flex items-center gap-3"><input id="title-tracking" type="range" min="-2" max="20" step="1" value={spec.titleTracking??Math.round(TITLE_FONT[spec.style].tracking*100)} onChange={e=>update({titleTracking:Number(e.currentTarget.value)})} className="flex-1 accent-svt-green min-h-11"/><button type="button" className="min-h-11 px-2 text-sm underline" onClick={()=>update({titleTracking:undefined})}>Standard</button></div>
+              </div>
+              <div>
+                <p className="t-rail mb-2 text-black/70">Titelfarbe</p>
+                <div className="flyer-title-colors" role="group" aria-label="Titelfarbe">
+                  {TITLE_COLOR_KEYS.map(color=><button type="button" key={color} aria-pressed={(spec.titleColor??'auto')===color} aria-label={TITLE_COLORS[color].label} onClick={()=>update({titleColor:color})}><span style={{background:TITLE_COLORS[color].hex||'linear-gradient(135deg,#fff 50%, #171717 50%)'}} aria-hidden="true"/>{TITLE_COLORS[color].label}</button>)}
+                </div>
+                <p className="mt-2 text-[13px] text-black/55">Die Farbe betrifft nur den Titel. Prüfe den Kontrast in der Vorschau; Logo, Untertitel und Termin behalten die bisherige Tonwahl.</p>              </div>
             </div>
           </RailSection>
 

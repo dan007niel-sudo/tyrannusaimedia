@@ -15,7 +15,8 @@
  * (volle Aufloesung) sehen dadurch gleich aus.
  */
 
-import { FlyerLogo, FlyerSpec, FlyerTitleStyle } from '../types';
+import { FlyerLogo, FlyerSpec } from '../types';
+import { TITLE_COLORS, titleFont as getTitleFont, titleText, type TitleFont } from '../utils/typography';
 import { clampLogoWidth, formatFlyerDay, formatFlyerTime } from '../utils/flyer';
 
 export type FlyerFormat = 'feed' | 'story' | 'banner';
@@ -39,12 +40,6 @@ const INK_DARK = '#0d0d0d';
 /** Ab dieser mittleren Helligkeit (0..1) wird die Schrift dunkel. */
 const LIGHT_SURFACE = 0.58;
 
-// Titelschriften. `maxSize` als Anteil der Bezugsbreite (siehe `unitOf`).
-const TITLE_FONT: Record<FlyerTitleStyle, { family: string; weight: number; tracking: number; maxSize: number; lineHeight: number }> = {
-  brand: { family: 'Montserrat', weight: 700, tracking: 0.01, maxSize: 0.17, lineHeight: 0.96 },
-  highlight: { family: 'Bebas Neue', weight: 400, tracking: 0.01, maxSize: 0.2, lineHeight: 0.95 },
-  serif: { family: 'Lora', weight: 400, tracking: 0.2, maxSize: 0.105, lineHeight: 1.15 },
-};
 // Untertitel und Fusszeile: Guideline-Ebene „Untertitel".
 const SMALL_FONT = { family: 'Creato Display', weight: 500 };
 const FOOTER_SIZE: Record<FlyerSpec['footerSize'], number> = { s: 0.02, m: 0.025, l: 0.031 };
@@ -105,11 +100,12 @@ const fontSpec = (weight: number, px: number, family: string) => `${weight} ${Ma
  */
 async function ensureFonts(spec: FlyerSpec, titlePx: number, smallPx: number): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
-  const title = TITLE_FONT[spec.style];
-  await Promise.all([
-    document.fonts.load(fontSpec(title.weight, titlePx, title.family)),
-    document.fonts.load(fontSpec(SMALL_FONT.weight, smallPx, SMALL_FONT.family)),
+  const title = getTitleFont(spec);
+  const faces=await Promise.all([
+    document.fonts.load(fontSpec(title.weight,titlePx,title.family),'Glaube ÄÖÜäöüß'),
+    document.fonts.load(fontSpec(SMALL_FONT.weight,smallPx,SMALL_FONT.family),'Glaube ÄÖÜäöüß'),
   ]);
+  if(faces.some(list=>!list.some(face=>face.status==='loaded')))throw new FlyerRenderError('Die gewählte Schrift konnte nicht geladen werden.');
 }
 
 // ─── Logo ────────────────────────────────────────────────────────────────────
@@ -238,7 +234,7 @@ function fitSmall(ctx: CanvasRenderingContext2D, text: string, spacing: number, 
 function layoutTitle(
   ctx: CanvasRenderingContext2D,
   title: string,
-  font: (typeof TITLE_FONT)[FlyerTitleStyle],
+  font: TitleFont,
   maxWidth: number,
   maxSize: number,
 ): { lines: string[]; size: number } {
@@ -248,6 +244,8 @@ function layoutTitle(
   const widthAt = (line: string) => spacedWidth(ctx, line, font.tracking * REF);
   const sizeFor = (lines: string[]) => Math.min(maxSize, (maxWidth / Math.max(...lines.map(widthAt), 1)) * REF);
 
+  const explicit=title.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(explicit.length>1){const lines=explicit.length<=3?explicit:[...explicit.slice(0,2),explicit.slice(2).join(' ')];return {lines,size:sizeFor(lines)}}
   const single = { lines: [title], size: sizeFor([title]) };
   const words = title.split(/\s+/).filter(Boolean);
   if (words.length < 2) return single;
@@ -292,14 +290,16 @@ export async function renderFlyer(
   const [W, H] = outputSize(format, opts);
   const unit = unitOf(format, W, H);
   const layout = LAYOUT[format];
-  const titleFont = TITLE_FONT[spec.style];
+  const titleFont = getTitleFont(spec);
   const smallPx = unit * FOOTER_SIZE[spec.footerSize];
   const subtitlePx = unit * 0.03;
   const upperFooter = spec.footerCase === 'upper';
 
   const upper = (text: string) => text.trim().toLocaleUpperCase('de-DE');
   const footerText = (text: string) => (upperFooter ? upper(text) : text.trim());
-  const title = upper(spec.title);
+  const title = titleText(spec);
+  const titleAlign=spec.titleAlign??'center';
+  const titleInk=TITLE_COLORS[spec.titleColor??'auto']??TITLE_COLORS.auto;
   const subtitle = upper(spec.subtitle);
   const footerLeft = [footerText(formatFlyerDay(spec.date)), footerText(formatFlyerTime(spec.time))];
   const footerRight = [footerText(spec.street), footerText(spec.city)];
@@ -397,6 +397,7 @@ export async function renderFlyer(
     textLight = bands.length === 0 || bands.reduce((a, b) => a + b, 0) / bands.length < LIGHT_SURFACE;
   }
 
+  const titleLight=titleInk.hex?titleInk.light:textLight;
   // 4) Verlaeufe hinter den Schriftzonen. Helle Schrift bekommt einen dunklen
   //    Schleier, dunkle Schrift einen hellen — dezent, das Bild bleibt Bild.
   const scrim = (light: boolean, alpha: number) => (light ? `rgba(0,0,0,${alpha})` : `rgba(251,250,247,${alpha})`);
@@ -414,7 +415,7 @@ export async function renderFlyer(
     const bottom = Math.min(H, blockBottom + pad);
     const g = ctx.createLinearGradient(0, top, 0, bottom);
     g.addColorStop(0, scrim(textLight, 0));
-    g.addColorStop(0.5, scrim(textLight, 0.3));
+    g.addColorStop(0.5, scrim(titleLight, titleInk.hex?0.48:0.3));
     g.addColorStop(1, scrim(textLight, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, top, W, bottom - top);
@@ -435,9 +436,9 @@ export async function renderFlyer(
   }
 
   // Leichter Schatten nur unter heller Schrift; unter dunkler wirkt er schmutzig.
-  const setShadow = (blur: number) => {
-    ctx.shadowColor = textLight ? 'rgba(0,0,0,0.35)' : 'transparent';
-    ctx.shadowBlur = textLight ? blur : 0;
+  const setShadow = (blur: number, light=textLight) => {
+    ctx.shadowColor = light ? 'rgba(0,0,0,0.35)' : 'transparent';
+    ctx.shadowBlur = light ? blur : 0;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
   };
@@ -451,18 +452,21 @@ export async function renderFlyer(
     const lineStep = titleSize * titleFont.lineHeight;
     baseline = blockTop + capOf(titleSize);
     ctx.font = fontSpec(titleFont.weight, titleSize, titleFont.family);
-    setShadow(titleSize * 0.12);
+    ctx.fillStyle=titleInk.hex||(textLight?INK_LIGHT:INK_DARK);
+    setShadow(titleSize * 0.12,titleLight);
+    const titleX=titleAlign==='left'?margin:titleAlign==='right'?W-margin:W/2;
     titleLines.forEach((line, i) => {
-      drawSpaced(ctx, line, W / 2, baseline + i * lineStep, titleFont.tracking * titleSize, 'center');
+      drawSpaced(ctx, line, titleX, baseline + i * lineStep, titleFont.tracking * titleSize, titleAlign);
     });
     baseline += lineStep * (titleLines.length - 1) + subGap;
   } else if (subtitle) {
     baseline = blockTop + capOf(subtitlePx);
   }
+  ctx.fillStyle=textLight?INK_LIGHT:INK_DARK;
   if (subtitle) {
     ctx.font = fontSpec(SMALL_FONT.weight, subtitlePx, SMALL_FONT.family);
     setShadow(subtitlePx * 0.4);
-    drawSpaced(ctx, fitSmall(ctx, subtitle, subTracking, W * layout.titleMaxWidth), W / 2, baseline, subTracking, 'center');
+    drawSpaced(ctx, fitSmall(ctx, subtitle, subTracking, W * layout.titleMaxWidth), titleAlign==='left'?margin:titleAlign==='right'?W-margin:W/2, baseline, subTracking, titleAlign);
   }
 
   // 7) Fusszeile — links Termin, rechts Adresse

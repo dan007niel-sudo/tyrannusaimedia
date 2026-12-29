@@ -4,6 +4,7 @@
  * Schreibweise benutzen.
  */
 import { FlyerSpec } from '../types';
+import {TITLE_STYLES,TITLE_COLOR_KEYS} from './typography';
 import {
   FLYER_DEFAULT_ADDRESS,
   FLYER_LOGO_DEFAULT_WIDTH,
@@ -111,7 +112,7 @@ export function normalizeFlyerSpec(value: unknown, theme: string): FlyerSpec {
     (allowed as readonly unknown[]).includes(v[key]) ? (v[key] as T) : fallback;
 
   // Alte Werte: `grotesk` hiess die Bebas-Variante, `showLogo: false` war „kein Logo".
-  const style = v.style === 'grotesk' ? 'highlight' : pick('style', ['brand', 'highlight', 'serif'] as const, base.style);
+  const style = v.style === 'grotesk' ? 'highlight' : pick('style', TITLE_STYLES, base.style);
   // Preserve the implicit pre-Bildraum logo for existing records without these fields.
   const logo = v.showLogo === false && v.logo === undefined
     ? 'none'
@@ -129,6 +130,10 @@ export function normalizeFlyerSpec(value: unknown, theme: string): FlyerSpec {
     street: str('street'),
     city: str('city'),
     style,
+    ...(v.titleCase === 'upper' || v.titleCase === 'original' ? {titleCase:v.titleCase} : {}),
+    ...(v.titleAlign === 'left' || v.titleAlign === 'center' || v.titleAlign === 'right' ? {titleAlign:v.titleAlign} : {}),
+    ...(typeof v.titleTracking === 'number' && Number.isFinite(v.titleTracking) ? {titleTracking:Math.max(-2,Math.min(20,Math.round(v.titleTracking)))} : {}),
+    ...(TITLE_COLOR_KEYS.includes(v.titleColor as typeof TITLE_COLOR_KEYS[number]) ? {titleColor:v.titleColor as typeof TITLE_COLOR_KEYS[number]} : {}),
     tone: pick('tone', ['auto', 'light', 'dark'] as const, base.tone),
     logo,
     logoWidth: clampLogoWidth(logoWidth, logo),

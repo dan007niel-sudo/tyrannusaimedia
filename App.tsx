@@ -94,7 +94,7 @@ const App: React.FC = () => {
       customRatio: '1:1',
     });
 
-  const currentBriefingKey = useMemo(() => briefingKey(data), [data.verse,data.theme,data.userVision,data.styleMode,data.referenceImage,data.galleryStyleId]);
+  const currentBriefingKey = useMemo(() => briefingKey(data), [data.verse,data.theme,data.userVision,data.styleMode,data.referenceImage,data.galleryStyleId,data.galleryOutput]);
   const currentImageKey = imageKey(currentBriefingKey,data.selectedMetaphorId,data);
   const canOpenMotifs = Boolean(data.metaphors.length && data.workflowMarks?.briefing === currentBriefingKey);
   const hasImages = Object.values(data.generatedImages).some(Boolean);
@@ -510,6 +510,7 @@ const App: React.FC = () => {
   const paidLock = useRef(false);
   const handleDirect = async () => {
     const gallery=galleryEntry(data.galleryStyleId);
+    const editableGallery=!!gallery&&data.galleryOutput==='editable';
     if (paidLock.current || state.isGenerating || !(gallery?data.theme.trim():(data.userVision.trim() || (data.verse.trim() && data.theme.trim())))) return;
     if (!allowGeneration()) return;
     paidLock.current=true;
@@ -517,18 +518,18 @@ const App: React.FC = () => {
     const key=formatKey(ratio);
     const reference=canUseReference?data.referenceImage:null;
     const next={...data, referenceImage:reference, metaphors:[], selectedMetaphorId:null,
-      selectedFormats:singleFormat(ratio), customRatio:ratio, imageEditMode:gallery?'flyer' as const:'artwork' as const,
+      selectedFormats:singleFormat(ratio), customRatio:ratio, imageEditMode:gallery&&!editableGallery?'flyer' as const:'artwork' as const,
       imageVersions:{},editReference:null,importedDimensions:undefined,editPrompts:{},
-      teamWeekly:undefined, flyer:resetFlyerContent(data.flyer,data.theme)};
+      teamWeekly:undefined, flyer:editableGallery&&gallery?{...normalizeFlyerSpec(resetFlyerContent(data.flyer,data.theme),data.theme),...gallery.typography,subtitle:data.verse.trim(),titleTracking:gallery.typography.titleTracking,titleVertical:undefined}:resetFlyerContent(data.flyer,data.theme)};
     lastActionRef.current='direct';
     clearError();
     setState(p=>({...p,isGenerating:true,error:null}));
     try {
       let image:string|null;
       if(demoMode) {
-        image=gallery?galleryFull(gallery.id):(createDemoImages()[key]??createDemoImages().banner);
+        image=gallery&&!editableGallery?galleryFull(gallery.id):gallery&&editableGallery?(gallery.style==='Konzeptuell & künstlerisch'?'/brand/studio/gallery/demo-artwork-concept.jpg':('/brand/studio/styles/'+(gallery.mode==='classic'?'photo':gallery.mode==='modern'?'editorial':'illustrated')+'.jpg')):(createDemoImages()[key]??createDemoImages().banner);
       } else {
-        const result=await generateMultiFormatImages(directBrief(data),data.imageSize,[{key,ratio}],data.styleMode,reference,null,null,{directMode:true,referencePurpose:data.directReferencePurpose??'visual',galleryStyleId:gallery?.id});
+        const result=await generateMultiFormatImages(directBrief(data),data.imageSize,[{key,ratio}],data.styleMode,reference,null,null,{directMode:true,referencePurpose:data.directReferencePurpose??'visual',galleryStyleId:gallery?.id,galleryOutput:gallery?(editableGallery?'editable':'poster'):undefined});
         image=result.storedUrls[key]||result.images[key];
         if(!image) throw new Error('Das Bild konnte nicht erstellt werden.');
       }

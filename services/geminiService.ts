@@ -188,7 +188,7 @@ export const generateMultiFormatImages = async (
   referenceImage: string | null = null,
   projectId: string | null = null,
   metaphorId: string | null = null,
-  direct?: { directMode: true; referencePurpose: 'logo' | 'visual'; galleryStyleId?: string },
+  direct?: { directMode: true; referencePurpose: 'logo' | 'visual'; galleryStyleId?: string; galleryOutput?: 'poster'|'editable' },
 ): Promise<{ images: GeneratedImages; storedUrls: Record<string, string>; errors: Record<string, AppError> }> => {
   try {
     const response = await fetchWithTimeout(apiUrl("/api/generate-images"), {

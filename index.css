@@ -1656,3 +1656,21 @@ dialog.exhibit-gallery .gallery-foot .gallery-use{width:100%;max-width:none}
 }
 dialog.exhibit-gallery .gallery-filters button{transition:none!important}
 @media(max-width:600px){dialog.exhibit-gallery .gallery-head{padding-top:max(12px,env(safe-area-inset-top));align-items:flex-start}}
+@font-face{font-family:'Anton';src:url('/fonts/Anton-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Bodoni Moda';src:url('/fonts/BodoniModa-400-900.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap}
+/* True local typefaces: visual selection only when the advanced editor is open. */
+.flyer-typography-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.studio-app .flyer-typography-grid .flyer-font-option{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:4px;padding:10px!important;min-height:84px;background:#fff!important;color:#244834!important;border:1px solid #dfe5dc!important;border-radius:10px!important;box-shadow:none!important;min-width:0;overflow:hidden}
+.studio-app .flyer-typography-grid .flyer-font-option[aria-pressed=true]{background:#e8f0e8!important;border:1px solid #729078!important;outline:1px solid #729078!important}
+.flyer-font-sample{display:block;font-size:clamp(21px,2.1vw,27px)!important;line-height:1.05!important;max-width:100%;overflow:hidden;white-space:nowrap;color:#242b24!important}
+.flyer-font-option strong{font-size:11px!important;line-height:1.25!important;font-family:'Creato Display',sans-serif!important;font-weight:500;overflow-wrap:anywhere}
+.flyer-font-option small{font-size:10px!important;line-height:1.25!important;color:#657567!important;font-family:'Creato Display',sans-serif!important}
+.flyer-title-colors{display:flex;flex-wrap:wrap;gap:7px}
+.studio-app .flyer-title-colors button{min-height:44px!important;display:flex;align-items:center;gap:5px;padding:6px 9px!important;border:1px solid #dfe5dc!important;border-radius:8px!important;background:white!important;color:#244834!important;box-shadow:none!important;font-size:12px!important}
+.studio-app .flyer-title-colors button[aria-pressed=true]{outline:1px solid #729078!important;background:#e8f0e8!important}
+.flyer-title-colors button>span{width:18px;height:18px;border:1px solid #c9cfc5;border-radius:50%;flex:none}
+@media(max-width:600px){.flyer-typography-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.studio-app .gallery-output-options button{background:white!important;border:1px solid #dfe5dc!important;color:#244834!important;box-shadow:none!important;border-radius:10px!important;padding:10px!important;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:44px}
+.studio-app .gallery-output-options button[aria-pressed=true]{background:#e8f0e8!important;outline:1px solid #729078!important;border-color:#729078!important}
+.gallery-output-options button strong{font-size:14px!important;font-weight:650!important}
+.gallery-output-options button span{font-size:12px!important;font-weight:400!important;line-height:1.35!important}

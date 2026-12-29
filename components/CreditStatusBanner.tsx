@@ -53,7 +53,7 @@ const CreditStatusBanner: React.FC = () => {
 
   const urgent = ['depleted', 'warning', 'stale', 'unknown'].includes(status.state);
   return (
-    <div role="status" className={`border-b px-4 py-3 md:px-10 ${urgent ? 'border-svt-sand bg-svt-cream' : 'border-svt-green/10 bg-white/70'}`}>
+    <div role="status" className={`studio-credit-status border-b px-4 py-3 md:px-10 ${urgent ? 'border-svt-sand bg-svt-cream' : 'border-svt-green/10 bg-white/70'}`}>
       <div className="mx-auto flex max-w-[1400px] items-start gap-3 text-[13px] text-black/75">
         {urgent ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-svt-green" aria-hidden="true" /> : <CreditCard size={15} className="mt-0.5 shrink-0 text-svt-green" aria-hidden="true" />}
         <p>

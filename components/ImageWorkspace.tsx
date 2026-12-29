@@ -28,7 +28,7 @@ interface ImageWorkspaceProps {
  * Daten, Vorschau); siehe PR #2/#3. Fuer den Nutzer muss es derselbe Knopf sein.
  */
 const DOWNLOAD_CLASS =
-  'svt-press group flex w-full items-center justify-between border border-svt-green bg-svt-green px-6 py-5 text-svt-cream hover:border-black hover:bg-black md:px-7';
+  'edit-download svt-press group flex w-full items-center justify-between border border-svt-green bg-svt-green px-6 py-5 text-svt-cream hover:border-black hover:bg-black md:px-7';
 
 const RailLabel: React.FC<{ index: number; children: React.ReactNode }> = ({ index, children }) => (
   <p className="t-rail flex items-center gap-3 text-svt-green">
@@ -196,11 +196,11 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
         </button>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
           <h1 className="t-titel text-[clamp(2.25rem,5vw,3.75rem)] text-black">Dein Arbeitsraum.</h1>
-          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1 text-lg text-black/65">
-            <span className="t-untertitel text-sm text-svt-green">{data.verse}</span>
-            <span aria-hidden="true" className="text-black/25">·</span>
-            <em>{data.theme}</em>
-          </p>
+          {(data.verse.trim() || data.theme.trim()) && <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1 text-lg text-black/65">
+            {data.verse.trim() && <span className="t-untertitel text-sm text-svt-green">{data.verse}</span>}
+            {data.verse.trim() && data.theme.trim() && <span aria-hidden="true" className="text-black/25">·</span>}
+            {data.theme.trim() && <em>{data.theme}</em>}
+          </p>}
         </div>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-black/70">{data.imageEditMode==='flyer'?'Bearbeite deinen fertigen Flyer gezielt. Alle Bildversionen bleiben lokal erhalten.':'Bearbeite dein Bild im Dialog oder gestalte es im Flyer-Editor mit Titel, Termin und Logo.'}</p>
       </header>
@@ -265,7 +265,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
                 );
               })}
             </div>
-            {revisions.length>1&&<div className="flex flex-wrap gap-2 px-3 pb-3">
+            {revisions.length>1&&<div className="edit-comparison flex flex-wrap gap-2 px-3 pb-3">
               <button type="button" disabled={isEditing} aria-pressed={compare} onClick={()=>setCompare(p=>!p)} className="min-h-10 border border-white/40 px-3 text-xs text-white">{compare?'Aktuelle Version zeigen':'Vorher / Nachher'}</button>
               <span className="self-center text-xs text-svt-cream/80">{compare?'Original · nur Vergleich':'Aktuelle Arbeitsversion'}</span>
             </div>}
@@ -305,7 +305,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
         <aside className="bildraum-result-tools svt-rise space-y-10 lg:sticky lg:top-28">
           <div className="space-y-4">
             <RailLabel index={1}>Mit KI nachschärfen</RailLabel>
-            {revisions.length>0&&<div aria-label="Bildversionen" className="space-y-2 border border-svt-green/20 bg-svt-paper p-3">
+            {revisions.length>0&&<div aria-label="Bildversionen" className="revision-panel space-y-2 border border-svt-green/20 bg-svt-paper p-3">
               <p className="font-semibold text-sm">Versionen · lokal</p>
               <div className="flex flex-wrap gap-2">
                 {revisions.map((revision,i)=><button type="button" key={i} disabled={isEditing} aria-pressed={activeVersion===i} onClick={()=>restoreVersion(revision.image)}
@@ -319,7 +319,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
               <select aria-label="Zielformat" disabled={isEditing} value={confirmedRatio??''} onChange={e=>setConfirmedRatio(e.target.value as AspectRatio)} className="mt-2 min-h-11 w-full border border-svt-green/30 bg-white px-2">
                 <option value="" disabled>Format wählen</option><option value={data.importedDimensions?.ratio}>{data.importedDimensions?.ratio}</option>
               </select></label>}
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="edit-settings flex flex-wrap items-end gap-3">
               <label className="flex-1 text-sm font-semibold">Auflösung<select aria-label="Auflösung für Änderung" value={editSize} disabled={isEditing} onChange={e=>setEditSize(e.target.value as ImageSize)} className="block mt-1 min-h-11 w-full border border-svt-green/30 bg-white px-2">{['1K','2K','4K'].map(r=><option key={r}>{r}</option>)}</select></label>
               <label className="flex-1 text-sm font-semibold">Bildtyp<select disabled={isEditing} aria-label="Bildtyp" value={data.imageEditMode??'artwork'} onChange={e=>setData(p=>({...p,imageEditMode:e.target.value as AppData['imageEditMode']}))} className="block mt-1 min-h-11 w-full border border-svt-green/30 bg-white px-2"><option value="artwork">Rohmotiv</option><option value="flyer">Fertiger Flyer</option></select></label>
             </div>
@@ -352,7 +352,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
             />
 
             <p className="flex items-center gap-2 text-xs text-black/65"><Mic size={14}/> Diktieren über deine Gerätetastatur.</p>
-            {referenceAllowed&&!isDemoMode&&<div className="border border-svt-green/20 p-3 space-y-2">
+            {referenceAllowed&&!isDemoMode&&<div className="edit-reference border border-svt-green/20 p-3 space-y-2">
               <p className="text-sm font-semibold">Zusätzliche Referenz · optional</p>
               {data.editReference?<div className="flex gap-3 items-center"><img alt="Zusätzliche Referenz" src={data.editReference} className="h-14 w-20 bg-svt-green object-contain border border-svt-green/15"/><button type="button" disabled={isEditing} onClick={()=>setData(p=>({...p,editReference:null}))} className="min-h-11 underline text-xs">Referenz entfernen</button></div>:
                <label className="flex items-center gap-2 cursor-pointer min-h-11 border border-dashed border-svt-green/30 p-2 text-sm"><ImagePlus size={18}/>{readingReference?'Wird geöffnet …':'Logo oder Bild hochladen'}<input aria-label="Zusätzliche Referenz" type="file" accept="image/jpeg,image/png,image/webp" disabled={isEditing||readingReference} className="sr-only" onChange={e=>void uploadReference(e.target.files?.[0])}/></label>}
@@ -375,7 +375,7 @@ const ImageWorkspace: React.FC<ImageWorkspaceProps> = ({ data, setData, onBack, 
               onClick={handleEdit}
               disabled={!canEdit}
               aria-busy={isEditing}
-              className={`svt-press t-rail relative flex min-h-[48px] w-full items-center justify-center gap-2 overflow-hidden border px-4 ${
+              className={`edit-action svt-press t-rail relative flex min-h-[48px] w-full items-center justify-center gap-2 overflow-hidden border px-4 ${
                 isEditing
                   ? 'cursor-wait border-svt-green bg-svt-green text-svt-cream'
                   : canEdit

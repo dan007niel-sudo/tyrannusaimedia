@@ -30,7 +30,7 @@ export function WorkflowNav({current,before,after,reasons,waiting,navigate,skipM
         <button type="button" aria-disabled={!after || waiting || !!(after && reasons[after])} aria-describedby="bildraum-next-reason" onClick={()=>click(after)}>Weiter {after && <span>· {label(after)}</span>} <ArrowRight size={16} aria-hidden="true" /></button>
       </div>
     </nav>
-    <p id="bildraum-next-reason" className="bildraum-next-reason" aria-live="polite">
+    <p id="bildraum-next-reason" className={`bildraum-next-reason ${!reason&&current!=='flyer'&&!waiting?'is-routine':''}`} aria-live="polite">
       {current === 'flyer' && !waiting ? <a href="#bildraum-flyer-preview" className="bildraum-preview-jump">
         <Focus size={14} aria-hidden="true" /> Vorschau und Titelposition
       </a> : reason || 'Schritte wechseln startet keine KI-Anfrage.'}

@@ -67,14 +67,14 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
     {isDemoMode&&<div className="mb-5 border-l-2 border-svt-sand bg-svt-cream p-4 text-sm">Vorschau: Beispielbilder, keine kostenpflichtigen KI-Anfragen.</div>}
     <div className="conversational-entry grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
       <section className="min-w-0 space-y-6">
-        <div className="grid gap-2" role="group" aria-label="Einstieg wählen">
+        <div className="entry-modes grid gap-2" role="group" aria-label="Einstieg wählen">
           {MODES.map(({id,title,sub,icon:Icon})=><button type="button" key={id} disabled={busy} aria-pressed={mode===id} onClick={()=>setMode(id)}
             className={`svt-press flex min-h-20 items-center gap-3 border p-4 text-left ${mode===id?'bg-svt-green text-svt-cream border-svt-green':'bg-svt-paper border-svt-green/20 text-svt-green hover:bg-white'}`}>
             <Icon className="shrink-0" size={23}/><span className="min-w-0 flex-1"><strong className="block text-base">{title}</strong><span className="block text-sm opacity-85">{sub}</span></span>{mode===id&&<span aria-hidden="true">✓</span>}
           </button>)}
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">{field('verse','Bibelstelle','Apostelgeschichte 1:8')}{field('theme','Thema','Seine Zeugen')}</div>
-        {mode!=='upload'&&<div>
+        <div className="entry-fields grid gap-5 sm:grid-cols-2">{field('verse','Bibelstelle','Apostelgeschichte 1:8')}{field('theme','Thema','Seine Zeugen')}</div>
+        {mode!=='upload'&&<div className="entry-idea">
           <label htmlFor="vision" className="t-rail text-black/65">Deine Bildidee {mode==='inspiration'?'· optional':''}</label>
           <textarea id="vision" rows={4} disabled={busy} value={data.userVision} onChange={e=>setData(p=>({...p,userVision:e.target.value}))}
             placeholder="Beschreibe dein Motiv genau so, wie du es dir vorstellst …" className="mt-2 w-full min-w-0 resize-y border border-svt-green/25 bg-white/70 p-4 text-base outline-none focus:border-svt-green"/>
@@ -84,11 +84,11 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
           <div className="flex flex-wrap gap-2">{(['flyer','artwork'] as const).map(kind=><button type="button" key={kind} aria-pressed={(data.imageEditMode??'flyer')===kind} disabled={busy}
             onClick={()=>setData(p=>({...p,imageEditMode:kind}))} className={`min-h-11 border border-svt-green px-4 ${(data.imageEditMode??'flyer')===kind?'bg-svt-green text-white':'text-svt-green'}`}>{kind==='flyer'?'Fertiger Flyer':'Rohmotiv'}</button>)}</div>
         </fieldset>}
-        {mode==='direct'&&<div className="grid gap-4 min-[350px]:grid-cols-2">
+        {mode==='direct'&&<div className="entry-format grid gap-4 min-[350px]:grid-cols-2">
           <label className="min-w-0 text-sm font-semibold">Bildformat<select aria-label="Bildformat" value={data.directRatio??'16:9'} disabled={busy} onChange={e=>setData(p=>({...p,directRatio:e.target.value as AppData['directRatio']}))} className="mt-2 w-full min-h-11 border border-svt-green/30 bg-svt-paper px-3 text-base">{SUPPORTED_RATIOS.map(r=><option key={r}>{r}</option>)}</select></label>
           <label className="min-w-0 text-sm font-semibold">Auflösung<select aria-label="Auflösung" value={data.imageSize} disabled={busy} onChange={e=>setData(p=>({...p,imageSize:e.target.value as AppData['imageSize']}))} className="mt-2 w-full min-h-11 border border-svt-green/30 bg-svt-paper px-3 text-base">{['1K','2K','4K'].map(r=><option key={r}>{r}</option>)}</select></label>
         </div>}
-        <div className="space-y-2">
+        <div className="entry-reference space-y-2">
           <p className="t-rail text-black/65">{mode==='upload'?'Ausgangsbild':'Bildreferenz · optional'}</p>
           {!referenceAllowed?<p className="text-sm">Bildreferenzen sind vom Server derzeit nicht freigegeben.</p>:data.referenceImage?<div className="relative border border-svt-green/20 p-2"><img alt="Ausgewähltes Bild" src={data.referenceImage} className="max-h-44 max-w-full object-contain"/><button disabled={busy} type="button" aria-label="Bild entfernen" onClick={()=>setData(p=>({...p,referenceImage:null}))} className="absolute right-2 top-2 min-h-11 min-w-11 bg-white border border-svt-green/20"><X className="mx-auto" size={18}/></button></div>:<label htmlFor="reference-upload" onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void loadFile(e.dataTransfer.files[0]);}} className={`flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 border border-dashed p-3 text-sm ${drag?'bg-svt-cream':'bg-white/50'}`}>
             <ImagePlus size={22}/>{uploading?'Bild wird geöffnet …':'Bild auswählen oder hierher ziehen'}<span className="text-xs text-black/55">JPG, PNG, WebP · bis {mode==='upload'?20:5} MB</span>
@@ -102,7 +102,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
           onClick={mode==='direct'?onDirect:mode==='inspiration'?onNext:onUseOriginal}/>
         <p className="mt-3 text-xs leading-relaxed text-black/65">{mode==='direct'?'Erstellt genau ein Bild. Höhere Auflösungen benötigen mehr Guthaben. Weitere Formate kannst du später im Flyer-Editor exportieren.':mode==='inspiration'?'Erst Ideen wählen, anschließend bewusst Bilder erzeugen.':'Öffnet das Bild lokal, ohne KI-Aufruf. Änderungen kosten erst Guthaben, wenn du sie beauftragst.'}</p></div>
       </section>
-      {mode!=='upload'&&<aside className="min-w-0 border border-svt-green/20 bg-svt-paper p-4 sm:p-5 self-start">
+      {mode!=='upload'&&<aside className="entry-styles min-w-0 border border-svt-green/20 bg-svt-paper p-4 sm:p-5 self-start">
         <p className="t-rail text-svt-green">Bildstil · optional</p><p className="mt-2 text-sm text-black/65">Echte Bildbeispiele als Orientierung. Die Auswahl löst keinen KI-Aufruf aus.</p>
         <div className="conversational-styles mt-4 grid grid-cols-3 gap-2">
           {STYLES.map(style=><button key={style.key} aria-pressed={data.styleMode===style.key} type="button" disabled={busy} onClick={()=>setData(p=>({...p,styleMode:style.key}))} className={`min-w-0 border text-left ${data.styleMode===style.key?'border-svt-green ring-1 ring-svt-green bg-svt-green text-svt-cream':'border-svt-green/20 text-svt-green'}`}>

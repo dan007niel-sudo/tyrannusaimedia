@@ -19,7 +19,7 @@ const formatSavedAt = (value: string) => new Intl.DateTimeFormat('de-DE', {
 }).format(new Date(value));
 
 const DraftControls: React.FC<DraftControlsProps> = ({ existingDraft, invalidDraft, saveState, error, onSave, onRestore, onDiscard }) => (
-  <div className="border-b border-svt-green/10 bg-svt-cream px-4 py-3 md:px-10">
+  <div className="studio-draft-status border-b border-svt-green/10 bg-svt-cream px-4 py-3 md:px-10">
     <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
       {existingDraft || invalidDraft ? (
         <>

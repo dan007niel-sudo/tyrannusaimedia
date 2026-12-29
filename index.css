@@ -1017,11 +1017,11 @@ summary::-webkit-details-marker {
   .bildraum-workflow-steps.steps-2{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 
-/* ─── Tyrannus mobile workspace, 29 Dec 2026 ────────────────────────────
+/* ─── Tyrannus unified workspace, 29 Dec 2026 ────────────────────────────
    Apple Design: content before chrome, one surface family, system type,
-   predictable grouped controls. Existing desktop and Canvas output unchanged.
-   Every rule is constrained to the compact viewport. No motion library. */
-@media (max-width: 860px) {
+   predictable grouped controls. Existing mobile appearance and Canvas output unchanged.
+   Shared visual tokens; width-specific layout rules follow. No motion library. */
+@media (min-width: 0px) {
   .studio-app[data-design=bildraum-c] {
     --mobile-paper:#f4f4f0;
     --mobile-surface:#fff;
@@ -1375,10 +1375,10 @@ summary::-webkit-details-marker {
   .studio-app[data-design=bildraum-c] .studio-main-column > :is(.studio-credit-status,.studio-draft-status) {margin-inline:13px;}
   .studio-app[data-design=bildraum-c] .entry-format {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
-@media (max-width:860px) and (prefers-reduced-motion:reduce) {
+@media (min-width:0px) and (prefers-reduced-motion:reduce) {
   .studio-app[data-design=bildraum-c] button {transition:none!important;transform:none!important;}
 }
-@media (max-width:860px) {
+@media (min-width:0px) {
   /* Final mobile visual refinement after screenshots: no double spacing,
      no lonely heading separator, selected states use the same material. */
   .studio-app[data-design=bildraum-c] .conversational-entry > section > * {margin-top:0!important;}
@@ -1405,12 +1405,12 @@ summary::-webkit-details-marker {
   }
   .studio-app[data-design=bildraum-c] #bildraum-flyer-preview > div:last-child > button:first-of-type :is(span,svg) {color:white!important;}
 }
-@media (max-width:860px) {
+@media (min-width:0px) {
   /* Returning to the motif is a frequent action during flyer approval.
      Keep that direct link close to the layout fields as well as in nav. */
   .studio-app[data-design=bildraum-c] .studio-work-flyer header > button {display:inline-flex;}
 }
-@media (max-width:860px) {
+@media (min-width:0px) {
   /* WebKit native select styling otherwise collapses to a one-line bezel. */
   .studio-app[data-design=bildraum-c] .bildraum-dock select {
     -webkit-appearance:none;appearance:none;display:block;
@@ -1452,4 +1452,90 @@ summary::-webkit-details-marker {
   .studio-app[data-design=bildraum-c] dialog[aria-labelledby=team-weeks-title] button[aria-pressed=true] {
     background:var(--mobile-tint);color:var(--mobile-accent);border-color:#9bb2a2;
   }
+}
+
+@media(min-width:861px){
+  .studio-app[data-design=bildraum-c]{font-size:15px;--desktop-gutter:clamp(28px,4vw,70px);}
+  .studio-app[data-design=bildraum-c] .studio-sidebar{max-width:none;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:15px var(--desktop-gutter);gap:30px;}
+  .studio-app[data-design=bildraum-c] .studio-brand,.studio-app[data-design=bildraum-c][data-studio-view=work] .studio-brand{display:flex;padding:0;}
+  .studio-app[data-design=bildraum-c] .studio-brand .studio-mark{width:125px;}
+  .studio-app[data-design=bildraum-c] .studio-nav{width:auto;gap:6px;justify-content:flex-end;align-items:center;}
+  .studio-app[data-design=bildraum-c] .studio-nav > .studio-nav-item,.studio-app[data-design=bildraum-c] .bildraum-admin summary{flex:none;display:flex;flex-direction:row;align-items:center;gap:8px;min-height:42px;padding:8px 14px;font-size:14px;white-space:nowrap;}
+  .studio-app[data-design=bildraum-c] .bildraum-admin{flex:none;}
+  .studio-app[data-design=bildraum-c] .bildraum-admin summary::before{font-size:14px;}
+  .studio-app[data-design=bildraum-c] .studio-top{padding:18px var(--desktop-gutter) 8px;max-width:1516px;}
+  .studio-app[data-design=bildraum-c] .studio-demo-note{padding:0 var(--desktop-gutter) 9px;}
+  .studio-app[data-design=bildraum-c] .studio-main-content{max-width:1516px;margin:auto;padding:18px var(--desktop-gutter) 42px;}
+  .studio-app[data-design=bildraum-c] .studio-main-column > :is(.studio-credit-status,.studio-draft-status){max-width:1390px;margin:6px auto 10px;width:calc(100% - var(--desktop-gutter) * 2);}
+  .studio-app[data-design=bildraum-c] .bildraum-workflow-nav{padding:10px var(--desktop-gutter) 5px;max-width:1516px;margin:auto;}
+  .studio-app[data-design=bildraum-c] .bildraum-workflow-inner{gap:10px;}
+  .studio-app[data-design=bildraum-c] .bildraum-workflow-steps{max-width:700px;width:100%;margin:auto;}
+  .studio-app[data-design=bildraum-c] .bildraum-workflow-steps button{font-size:14px;min-height:44px;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage{min-height:0;padding:0;gap:24px;grid-template-rows:auto;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input{grid-template-columns:1fr;grid-template-areas:'dock';max-width:1160px;margin:auto;}
+  .studio-app[data-design=bildraum-c] :is(.bildraum-stage-result,.bildraum-stage-flyer){grid-template-columns:minmax(0,1.36fr) minmax(0,.84fr);grid-template-areas:'stage dock'!important;align-items:start;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock{max-width:none;padding:22px;border:1px solid var(--mobile-line);border-radius:16px;background:var(--mobile-surface);}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .bildraum-dock{padding:28px 30px;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock .studio-work .t-titel{font-size:clamp(27px,2.7vw,36px);line-height:1.15;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock .studio-work > div > header{margin-bottom:20px!important;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .bildraum-dock .studio-work-input .conversational-entry{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:26px!important;}
+  .studio-app[data-design=bildraum-c] .entry-modes button strong{font-size:15px;}
+  .studio-app[data-design=bildraum-c] .entry-fields{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .studio-app[data-design=bildraum-c] .entry-styles{padding:0!important;}
+  .studio-app[data-design=bildraum-c] .conversational-entry .conversational-styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+  .studio-app[data-design=bildraum-c] .conversational-styles button{display:flex;flex-direction:column;justify-content:stretch;}
+  .studio-app[data-design=bildraum-c] .conversational-styles button > span{font-size:13px;}
+  .studio-app[data-design=bildraum-c] .conversational-styles img{aspect-ratio:4/3;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-preview{position:sticky;top:24px;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-result .bildraum-preview-body img{max-height:68vh!important;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-result .bildraum-preview-body > div:last-child{padding:18px;}
+  .studio-app[data-design=bildraum-c] #bildraum-flyer-preview canvas{max-height:58vh!important;}
+  .studio-app[data-design=bildraum-c] #bildraum-flyer-preview .bildraum-flyer-canvas{padding:18px;background:var(--mobile-surface);}
+  .studio-app[data-design=bildraum-c] .bildraum-flyer-quick-row{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .studio-app[data-design=bildraum-c] .studio-flyer-controls > section,.studio-app[data-design=bildraum-c] .studio-flyer-controls .bildraum-advanced-fields > section{border:1px solid var(--mobile-line);padding:16px;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock :is(input,textarea,select){min-height:44px;}
+  .studio-app[data-design=bildraum-c] .studio-hero-content{padding:38px;}
+  .studio-app[data-design=bildraum-c] .studio-hero-content h1{font-size:clamp(36px,4.2vw,56px);}
+  .studio-app[data-design=bildraum-c] .studio-work-motion{max-width:900px;margin:auto;}
+  .studio-app[data-design=bildraum-c] .studio-work-motion .svt-stagger.space-y-12{gap:22px;}
+}
+@media(min-width:861px) and (max-width:1049px){
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .bildraum-dock .studio-work-input .conversational-entry{grid-template-columns:1fr;}
+  .studio-app[data-design=bildraum-c] .studio-nav > .studio-nav-item{padding-inline:9px;font-size:13px;}
+  .studio-app[data-design=bildraum-c] :is(.bildraum-stage-result,.bildraum-stage-flyer){grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);}
+}
+@media(min-width:1050px){
+  .studio-app[data-design=bildraum-c] .studio-sidebar{padding-block:10px;}
+  .studio-app[data-design=bildraum-c] .studio-brand .studio-mark{width:93px;}
+  .studio-app[data-design=bildraum-c] .studio-top{padding-top:10px;}
+  .studio-app[data-design=bildraum-c] .bildraum-workflow-nav{padding-top:6px;padding-bottom:0;}
+  .studio-app[data-design=bildraum-c] .studio-main-content{padding-top:8px;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .bildraum-dock{padding:24px 28px;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .conversational-entry > section{display:contents!important;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .conversational-entry{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr)!important;gap:14px 28px!important;align-items:start;grid-template-areas:'modes modes' 'fields styles' 'idea styles' 'format reference' 'submit submit';}
+  .studio-app[data-design=bildraum-c] .conversational-entry .entry-modes{grid-area:modes;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;}
+  .studio-app[data-design=bildraum-c] .entry-modes button{min-height:73px;padding:12px;}
+  .studio-app[data-design=bildraum-c] .entry-modes button + button{border-top:0;border-left:1px solid var(--mobile-line);}
+  .studio-app[data-design=bildraum-c] .entry-fields{grid-area:fields;}
+  .studio-app[data-design=bildraum-c] .entry-idea{grid-area:idea;}
+  .studio-app[data-design=bildraum-c] .entry-format{grid-area:format;}
+  .studio-app[data-design=bildraum-c] .entry-reference{grid-area:reference;}
+  .studio-app[data-design=bildraum-c] .entry-styles{grid-area:styles;}
+  .studio-app[data-design=bildraum-c] .conversational-submit{grid-area:submit;justify-self:end;width:min(100%,440px);padding-top:4px;}
+  .studio-app[data-design=bildraum-c] .conversational-entry:has(fieldset){grid-template-areas:'modes modes' 'fields reference' 'idea reference' 'submit submit';}
+  .studio-app[data-design=bildraum-c] .conversational-entry > section > fieldset{grid-area:idea;}
+  .studio-app[data-design=bildraum-c] .conversational-entry:not(:has(.entry-format)):not(:has(fieldset)){grid-template-areas:'modes modes' 'fields styles' 'idea styles' '. reference' 'submit submit';}
+  .studio-app[data-design=bildraum-c] .conversational-styles img{aspect-ratio:4/3;}
+  .studio-app[data-design=bildraum-c] .entry-styles > p:nth-child(2){max-width:45ch;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock textarea{min-height:90px;}
+  .studio-app[data-design=bildraum-c] .bildraum-stage-input .studio-work-input .bildraum-motion-shortcut{margin-top:8px!important;padding-top:8px!important;}
+}
+@media(min-width:861px){
+  .studio-app[data-design=bildraum-c] .studio-tools > .studio-kicker{color:var(--mobile-secondary);}
+  .studio-app[data-design=bildraum-c] .studio-tools .studio-tool{background:var(--mobile-surface);border:1px solid var(--mobile-line);border-radius:14px;box-shadow:none;}
+  .studio-app[data-design=bildraum-c] .studio-tools .studio-tool:hover:not(:disabled){background:var(--mobile-tint);}
+  .studio-app[data-design=bildraum-c] .studio-tools .studio-tool:disabled{background:var(--mobile-fill);border-style:dashed;}
+  .studio-app[data-design=bildraum-c] .studio-work-motion{width:100%;margin-inline:auto;}
+  .studio-app[data-design=bildraum-c] .bildraum-dock:has(.studio-work-motion){max-width:1060px;margin:auto;}
+  .studio-app[data-design=bildraum-c] .studio-work-motion h2{max-width:none;}
 }

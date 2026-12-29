@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AppData } from '../types';
-import { ImagePlus, X, Sparkles, Lightbulb, Image, Mic, Images, ArrowRight } from 'lucide-react';
+import { ImagePlus, X, Sparkles, Lightbulb, Image, Mic, Images, ArrowRight, ChevronRight } from 'lucide-react';
 import { SUPPORTED_RATIOS } from '../utils/imageWorkflow';
 import { PrimaryAction } from './PrimaryAction';
 import StyleGallery from './StyleGallery';
@@ -117,7 +117,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
             <span className="block px-2 py-2 text-xs sm:text-sm break-words font-semibold">{style.label}<span className="hidden sm:block text-xs font-normal opacity-80">{style.sub}</span></span>
           </button>)}
         </div>
-        <button type="button" disabled={busy} className="gallery-launch" onClick={()=>setGalleryOpen(true)}><Images size={21}/><span className="flex-1">Stilgalerie entdecken<span className="block text-xs font-normal opacity-70">Fertige Flyer ansehen und Stil wählen</span></span><ArrowRight size={18}/></button>
+        <button type="button" disabled={busy} className="gallery-launch" onClick={()=>setGalleryOpen(true)}><span className="gallery-launch-icon" aria-hidden="true"><Images size={20}/></span><span className="gallery-launch-label">Stilgalerie entdecken<span>Fertige Flyer ansehen und Stil wählen</span></span><ChevronRight size={19} aria-hidden="true"/></button>
         {selectedGallery&&<div className="mt-4 rounded-xl border border-svt-green/25 bg-white p-3 text-sm"><strong className="block">Gewählt: {selectedGallery.style}</strong><p className="mt-1 text-black/65">Nur Stil, kein Beispielinhalt. Für diese Beispiele: 4:5 und 2K; dein Format und deine Auflösung bleiben unverändert.</p>
           <div className="gallery-output-options mt-3 grid gap-2" role="group" aria-label="Gestaltungsmodus">
            <button type="button" disabled={busy} aria-pressed={(data.galleryOutput??'poster')==='poster'} onClick={()=>setData(p=>({...p,galleryOutput:'poster'}))}><strong>Kompletter Flyer</strong><span>KI gestaltet Bild und Schrift zusammen. Gezielte Korrekturen im Bildarbeitsraum.</span></button>

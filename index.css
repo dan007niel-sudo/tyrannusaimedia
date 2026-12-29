@@ -1674,3 +1674,39 @@ dialog.exhibit-gallery .gallery-filters button{transition:none!important}
 .studio-app .gallery-output-options button[aria-pressed=true]{background:#e8f0e8!important;outline:1px solid #729078!important;border-color:#729078!important}
 .gallery-output-options button strong{font-size:14px!important;font-weight:650!important}
 .gallery-output-options button span{font-size:12px!important;font-weight:400!important;line-height:1.35!important}
+
+/* Gallery: a secondary native-style entry, not a legacy gold primary action. */
+.studio-app .entry-styles button.gallery-launch{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:11px!important;
+  width:100%;margin-top:14px;min-height:60px;padding:11px 12px!important;
+  border:1px solid #d5dfd4!important;border-radius:12px!important;
+  background:#fff!important;color:#244834!important;box-shadow:none!important;text-shadow:none!important;
+  text-align:left!important;font-size:14px!important;font-weight:650!important;line-height:1.28!important;
+}
+.studio-app .entry-styles button.gallery-launch:not(:disabled):hover{background:#eef3ed!important;border-color:#a9beb1!important}
+.studio-app .entry-styles button.gallery-launch:focus-visible{outline:2px solid #729078!important;outline-offset:2px!important}
+.gallery-launch .gallery-launch-icon{width:37px;height:37px;display:grid;place-items:center;flex:none;border-radius:9px;background:#edf2ed;color:#244834}
+.gallery-launch .gallery-launch-label{display:block;flex:1;min-width:0;font:inherit}
+.gallery-launch .gallery-launch-label span{display:block;font-size:12px;font-weight:400;line-height:1.32;color:#5e7062;margin-top:3px}
+.gallery-launch>svg:last-child{flex:none;color:#607b67}
+.gallery-mobile-filter,.gallery-intro-mobile{display:none}
+dialog.exhibit-gallery #gallery-title:focus{outline:none}
+/* Mobile: one compact non-overlapping toolbar. The gallery itself receives the rest of the viewport. */
+@media(max-width:600px){
+  dialog.exhibit-gallery{position:fixed;inset:var(--gallery-vv-top,0px) 0 auto;margin:0;width:100%;height:var(--gallery-vv-height,100dvh);max-height:var(--gallery-vv-height,100dvh)}
+  dialog.exhibit-gallery .gallery-head{flex:0 0 auto;align-items:center;gap:8px;min-height:56px;padding:max(6px,env(safe-area-inset-top)) 12px 6px;background:#fff;border-bottom:1px solid #dfe5dc}
+  dialog.exhibit-gallery .gallery-head-copy{flex:1;min-width:0}
+  dialog.exhibit-gallery .gallery-head-copy .t-rail,dialog.exhibit-gallery .gallery-head-copy>p{display:none}
+  dialog.exhibit-gallery .gallery-head h2{margin:0!important;font-size:clamp(17px,4.8vw,20px)!important;letter-spacing:-.035em!important;line-height:1.15!important;white-space:nowrap}
+  dialog.exhibit-gallery .gallery-mobile-filter{display:flex;position:relative;align-items:center;flex:0 1 144px;min-width:100px;max-width:145px}
+  dialog.exhibit-gallery .gallery-mobile-filter select{appearance:none;display:block;width:100%;min-height:44px;padding:7px 28px 7px 10px;border:1px solid #d5dfd4;border-radius:10px;background:#f4f7f3;color:#244834;font-size:16px;font-weight:600;line-height:1.2;text-overflow:ellipsis;cursor:pointer}
+  dialog.exhibit-gallery .gallery-mobile-filter svg{position:absolute;right:9px;color:#52735b;pointer-events:none}
+  dialog.exhibit-gallery .gallery-close{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:11px!important;outline:0!important}
+  dialog.exhibit-gallery .gallery-close:focus-visible,dialog.exhibit-gallery .gallery-mobile-filter select:focus-visible{outline:2px solid #729078!important;outline-offset:2px!important}
+  dialog.exhibit-gallery .exhibit-navigation{display:none}
+  dialog.exhibit-gallery .gallery-intro-mobile{display:block;font-size:12px;line-height:1.4;color:#607364;margin:0 0 15px}
+  dialog.exhibit-gallery .gallery-scroll{padding:12px 14px max(24px,env(safe-area-inset-bottom))}
+  dialog.exhibit-gallery .gallery-picture img{max-height:calc(var(--gallery-vv-height,100dvh) - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  dialog.exhibit-gallery .gallery-foot{flex-shrink:0}
+}
+@media(max-width:350px){dialog.exhibit-gallery .gallery-head{padding-left:9px;padding-right:9px;gap:6px}dialog.exhibit-gallery .gallery-mobile-filter{flex-basis:120px}dialog.exhibit-gallery .gallery-mobile-filter select{font-size:16px;padding-right:24px;padding-left:7px}}

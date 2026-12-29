@@ -68,7 +68,8 @@ def direct_generation_prompt(brief: str, style: str, ratio: str, reference_purpo
 # Gallery examples are reusable style recipes, not event content.
 import json as _gallery_json
 from pathlib import Path as _GalleryPath
-GALLERY_STYLES = {item["id"]: item["recipe"] for item in _gallery_json.loads(_GalleryPath(__file__).with_name("gallery_catalog.json").read_text(encoding="utf-8"))}
+GALLERY_ENTRIES = {item["id"]: item for item in _gallery_json.loads(_GalleryPath(__file__).with_name("gallery_catalog.json").read_text(encoding="utf-8"))}
+GALLERY_STYLES = {key: item["recipe"] for key,item in GALLERY_ENTRIES.items()}
 
 def gallery_poster_prompt(brief: str, gallery_style_id: str, ratio: str, reference_purpose: str | None = None) -> str:
     style_recipe = GALLERY_STYLES[gallery_style_id]
@@ -80,4 +81,18 @@ def gallery_poster_prompt(brief: str, gallery_style_id: str, ratio: str, referen
         f"Canvas {ratio}. Keep all important typography within safe margins.",
         "The user's attached visual reference is for explicitly requested cues only; avoid copying unrelated text or imagery." if reference_purpose == "visual" else
         "The user's attached logo is authoritative only for explicitly requested logo details on physical objects; do not invent a new brand mark." if reference_purpose == "logo" else ""
+    )))
+
+
+def gallery_artwork_prompt(brief: str, gallery_style_id: str, ratio: str, reference_purpose: str | None = None) -> str:
+    entry=GALLERY_ENTRIES[gallery_style_id]
+    typography=entry["typography"]
+    return "\n\n".join(filter(None,(
+        "Generate ONLY the background artwork, not a finished flyer. Never draw words, letters, text, watermarks or typography, even where style guidance mentions typographic treatment. The browser will place the real editable font separately.",
+        brief,
+        "Visual direction: "+entry["recipe"]+". Apply visual/material/lighting cues only, not the sample's theme or typography.",
+        "Leave calm uncluttered negative space for an independently typeset title in the "+typography["titlePosition"]+" area aligned "+typography["titleAlign"]+". Protect this area and the footer; keep the picture immersive, with carefully chosen composition and natural transitions.",
+        f"Canvas {ratio}. Avoid clipping important details and abrupt portrait cut edges.",
+        "Use the supplied visual reference for the requested visual cues only, not the original text." if reference_purpose=="visual" else
+        "Use the supplied logo only for explicitly requested in-scene objects or flags." if reference_purpose=="logo" else ""
     )))

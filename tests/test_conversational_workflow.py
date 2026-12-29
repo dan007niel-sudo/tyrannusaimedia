@@ -60,6 +60,23 @@ class ConversationalWorkflowTests(unittest.TestCase):
               'requests':[{'key':'feed','ratio':'4:5'}]})
             self.assertEqual(r.status_code,400);self.provider.assert_not_called()
 
+    def test_editable_gallery_recipe_creates_only_artwork(self):
+        r=self.http.post('/api/generate-images',headers=self.headers,json={
+          'metaphorPrompt':'Theme: Eigenes Thema\nBible passage: Johannes 3,16','directMode':True,'galleryStyleId':'21','galleryOutput':'editable',
+          'imageSize':'2K','requests':[{'key':'feed','ratio':'4:5'}]})
+        self.assertEqual(r.status_code,200);self.assertEqual(self.provider.call_count,1)
+        prompt=self.provider.call_args.kwargs['contents'].parts[-1].text
+        self.assertIn('ONLY the background artwork',prompt)
+        self.assertIn('Never draw words',prompt)
+        self.assertIn('top area aligned left',prompt)
+        self.assertIn('Eigenes Thema',prompt)
+        self.assertNotIn('In deiner Hand',prompt);self.assertNotIn('Jesaja 64,7',prompt)
+
+    def test_gallery_output_without_id_rejected(self):
+        r=self.http.post('/api/generate-images',headers=self.headers,json={'metaphorPrompt':'test','directMode':True,
+          'galleryOutput':'editable','requests':[{'key':'feed','ratio':'4:5'}]})
+        self.assertEqual(r.status_code,400);self.provider.assert_not_called()
+
     def test_complete_flyer_edit_reference_is_second_image(self):
         r=self.http.post('/api/edit-image',headers=self.headers,json={'imageBase64':image_uri(b'original'),
            'editInstruction':'Add flags to hands','editMode':'flyer','referencePurpose':'logo',

@@ -117,7 +117,7 @@ export default function InputSection({data,setData,onNext,onDirect,onUseOriginal
           </button>)}
         </div>
         <button type="button" disabled={busy} className="gallery-launch" onClick={()=>setGalleryOpen(true)}><Images size={21}/><span className="flex-1">Stilgalerie entdecken<span className="block text-xs font-normal opacity-70">Fertige Flyer ansehen und Stil wählen</span></span><ArrowRight size={18}/></button>
-        {selectedGallery&&<div className="mt-4 rounded-xl border border-svt-green/25 bg-white p-3 text-sm"><strong className="block">Gewählt: {selectedGallery.style}</strong><p className="mt-1 text-black/65">{selectedGallery.title} · Nur Stil, kein Beispielinhalt. Erstellt einen vollständigen Flyer mit KI-Schrift.</p><button type="button" disabled={busy} className="mt-2 min-h-11 underline" onClick={()=>setData(p=>({...p,galleryStyleId:undefined}))}>Stilauswahl entfernen</button></div>}
+        {selectedGallery&&<div className="mt-4 rounded-xl border border-svt-green/25 bg-white p-3 text-sm"><strong className="block">Gewählt: {selectedGallery.style}</strong><p className="mt-1 text-black/65">{selectedGallery.title} · Nur Stil, kein Beispielinhalt. Erstellt einen vollständigen Flyer mit KI-Schrift. Für diese Beispiele: 4:5 und 2K; dein Format und deine Auflösung bleiben unverändert.</p><button type="button" disabled={busy} className="mt-2 min-h-11 underline" onClick={()=>setData(p=>({...p,galleryStyleId:undefined}))}>Stilauswahl entfernen</button></div>}
       </aside>}
     </div>
   </div>;

@@ -6,8 +6,9 @@ export const GALLERY = catalog as GalleryEntry[];
 export const GALLERY_STYLES: GalleryStyle[]=['Filmisch','Modernes Foto','Illustrativ','Konzeptuell & künstlerisch','Typografisch & plakativ'];
 export const galleryEntry=(id?:string)=>GALLERY.find(item=>item.id===id);
 export const galleryThumb=(id:string)=>'/brand/studio/gallery/'+id+'.webp';
+export const gallerySmallThumb=(id:string)=>'/brand/studio/gallery/'+id+'-small.webp';
 export const galleryFull=(id:string)=>'/brand/studio/gallery/'+id+'.jpg';
 export function applyGalleryStyle(data: AppData,entry:GalleryEntry):AppData {
   // Enabling a style is not an API action and never copies sample content.
-  return {...data,entryMode:'direct',styleMode:entry.mode,galleryStyleId:entry.id,directRatio:'4:5',imageSize:'2K'};
+  return {...data,entryMode:'direct',styleMode:entry.mode,galleryStyleId:entry.id};
 }

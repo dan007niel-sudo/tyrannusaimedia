@@ -38,3 +38,28 @@ def edit_prompt(instruction: str, style: str | None, ratio: str) -> str:
         STYLE.get(style) if style else "Maintain the reference image's existing medium; never switch between illustration and photography by default.",
         FORMAT.get(ratio),
     )))
+
+
+def targeted_edit_prompt(instruction: str, mode: str, ratio: str, reference_purpose: str | None = None) -> str:
+    subject = ("This is a complete flyer. Preserve existing typography, wording, layout and brand marks unless the user specifically asks to change them."
+               if mode == "flyer" else "This is image artwork. Preserve existing visual details; do not add flyer titles or event text unless explicitly requested.")
+    reference = ("Image 2 is ONLY the supplied logo reference. Use its exact visible mark and proportions for the requested logo or flags, not its surrounding background."
+                 if reference_purpose == "logo" else
+                 "Image 2 is a visual reference only; use it for the user's specified visual changes, not as the source image." if reference_purpose else "")
+    return "\n\n".join(filter(None,(
+        "Image 1 is the source to edit. "+subject,
+        "CHANGE exactly what the user asks: "+instruction,
+        "KEEP the existing subject, identities, composition, medium, lighting and unrequested details. The requested changes take precedence over preservation if they conflict. Do not redesign unrelated areas.",
+        f"Keep the specified {ratio} canvas; do not crop or reframe unless explicitly requested or required by that format.",
+        reference,
+    )))
+
+
+def direct_generation_prompt(brief: str, style: str, ratio: str, reference_purpose: str | None = None) -> str:
+    ref = ("Use the attached image as the authoritative logo shape only for explicitly requested in-scene flags or objects; preserve its proportions, do not copy the background."
+           if reference_purpose == "logo" else "Use the attached image as the visual reference for the requested image, not its unrelated content." if reference_purpose else "")
+    return "\n\n".join(filter(None,(
+        brief,
+        "Create the requested concrete motif without replacing it with a different metaphor. This is the background artwork, so leave a calm title area and do not invent event titles or text overlays. Explicitly requested logos on physical objects are permitted.",
+        STYLE.get(style,STYLE["classic"]),FORMAT.get(ratio,"Protect important details from the edges."),ref,
+    )))

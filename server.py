@@ -403,7 +403,7 @@ IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-3")
 
 # ─── Constants (from original constants.ts) ───────────────────────────────────
 
-from art_direction import generation_prompt, edit_prompt
+from art_direction import direct_generation_prompt, targeted_edit_prompt, generation_prompt, edit_prompt
 ArtStyle = Literal["classic", "modern", "illustrated"]
 
 SYSTEM_INSTRUCTION_BRAINSTORM = """
@@ -444,6 +444,8 @@ class GenerateImagesRequest(BaseModel):
     referenceImage: str | None = None
     projectId: str | None = None
     metaphorId: str | None = None
+    directMode: bool = False
+    referencePurpose: Literal["logo", "visual"] = "visual"
 
 
 class EditImageRequest(BaseModel):
@@ -452,6 +454,10 @@ class EditImageRequest(BaseModel):
     styleMode: ArtStyle | None = None
     aspectRatio: Literal["1:1", "3:4", "4:3", "4:5", "9:16", "16:9"] = "4:5"
     imageSize: Literal["1K", "2K", "4K"] = "1K"
+    editMode: Literal["artwork", "flyer"] | None = None
+    referenceImage: str | None = None
+    referencePurpose: Literal["logo", "visual"] = "logo"
+
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -947,9 +953,12 @@ async def _generate_single_image(
     reference_part: types.Part | None,
     timing: ServerTiming,
     label: str,
+    direct_mode: bool = False,
+    reference_purpose: str = "visual",
 ) -> tuple[str, bytes]:
     """Generate one image and return (mime_type, raw_bytes). Includes timeout and safety checks."""
-    full_prompt = generation_prompt(prompt, style_mode, aspect_ratio, reference_part is not None)
+    full_prompt = (direct_generation_prompt(prompt, style_mode, aspect_ratio, reference_purpose if reference_part is not None else None)
+                   if direct_mode else generation_prompt(prompt, style_mode, aspect_ratio, reference_part is not None))
 
     parts = []
     if reference_part is not None:
@@ -994,7 +1003,7 @@ async def _generate_single_image(
     # Extract generated image from response
     if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
         for part in response.candidates[0].content.parts:
-            if part.inline_data:
+            if part.inline_data and not getattr(part, "thought", False):
                 return (part.inline_data.mime_type or "image/png", part.inline_data.data)
 
     raise Exception(f"Kein Bild generiert für Format {aspect_ratio}")
@@ -1031,6 +1040,7 @@ async def _generate_and_store(
     mime_type, raw_bytes = await _generate_single_image(
         req.metaphorPrompt, req.imageSize, fmt.ratio, req.styleMode,
         reference_part, timing, fmt.key,
+        **({"direct_mode": True, "reference_purpose": req.referencePurpose} if req.directMode else {}),
     )
     if supabase_client and not TEAM_PRIVATE_ARTWORK:
         upload_started = time.perf_counter()
@@ -1051,6 +1061,8 @@ async def api_generate_images(req: GenerateImagesRequest, _: None = Depends(ensu
 
     if not req.requests:
         raise HTTPException(status_code=400, detail="Bitte mindestens ein Format auswählen.")
+    if req.directMode and len(req.requests) != 1:
+        raise structured_error(400, "Direkter Einstieg erzeugt genau ein Bild.", "UPLOAD_INVALID", False)
 
     timing = ServerTiming()
     # Referenzbild EINMAL pruefen und dekodieren, nicht je Format.
@@ -1141,16 +1153,21 @@ async def api_edit_image(req: EditImageRequest, _: None = Depends(ensure_team_ac
     """Edit an existing image using AI."""
     ensure_client()
 
-    mime_type, raw_bytes = await asyncio.to_thread(load_edit_image_input, req.imageBase64)
+    try:
+        mime_type, raw_bytes = await asyncio.to_thread(load_edit_image_input, req.imageBase64)
+    except ValueError as exc:
+        raise structured_error(400, "Das Ausgangsbild konnte nicht gelesen werden.", "UPLOAD_INVALID", False) from exc
 
-    parts = [
-        types.Part(
-            inline_data=types.Blob(mime_type=mime_type, data=raw_bytes)
-        ),
-        types.Part(
-            text=edit_prompt(req.editInstruction, req.styleMode, req.aspectRatio)
-        ),
-    ]
+    parts = [types.Part(inline_data=types.Blob(mime_type=mime_type, data=raw_bytes))]
+    if req.referenceImage:
+        try:
+            parts.append(build_reference_part(req.referenceImage))
+        except ValueError as exc:
+            raise structured_error(400, "Die Referenz konnte nicht gelesen werden.", "UPLOAD_INVALID", False) from exc
+    prompt = (targeted_edit_prompt(req.editInstruction, req.editMode or "artwork", req.aspectRatio,
+                                   req.referencePurpose if req.referenceImage else None)
+              if req.editMode or req.referenceImage else edit_prompt(req.editInstruction, req.styleMode, req.aspectRatio))
+    parts.append(types.Part(text=prompt))
 
     call_started_at = datetime.now(timezone.utc).isoformat()
     reservation_id = await asyncio.to_thread(reserve_credit_usage, "edit", req.imageSize)
@@ -1174,7 +1191,7 @@ async def api_edit_image(req: EditImageRequest, _: None = Depends(ensure_team_ac
         check_safety_block(response)
 
         for part in response.candidates[0].content.parts:
-            if part.inline_data:
+            if part.inline_data and not getattr(part, "thought", False):
                 data_uri = make_data_uri(
                     part.inline_data.mime_type or "image/png",
                     part.inline_data.data,

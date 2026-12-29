@@ -20,6 +20,22 @@ class ArtDirectionTests(unittest.TestCase):
         self.assertNotIn("documentary film still", illustration)
         self.assertIn("preserve", edit_prompt("change the cloak color", None,"4:5").lower())
 
+    def test_film_and_editorial_are_distinct_but_both_respect_era(self):
+        from art_direction import direct_generation_prompt
+        historical = 'People in ancient Jerusalem'
+        current = 'People in a modern church'
+        for scene in (historical, current):
+            film = direct_generation_prompt(scene, 'classic', '16:9')
+            editorial = direct_generation_prompt(scene, 'modern', '16:9')
+            self.assertIn(scene, film)
+            self.assertIn(scene, editorial)
+            self.assertIn('Cinematic, photorealistic documentary film still', film)
+            self.assertIn('Modern editorial photographic art direction', editorial)
+            self.assertIn('historical or present-day setting', film)
+            self.assertIn('historical or present-day setting', editorial)
+            self.assertNotEqual(film, editorial)
+        self.assertIn('Do not mix photographic', generation_prompt(historical, 'illustrated', '16:9'))
+
     def test_edit_preserves_style_and_canvas_settings(self):
         payload=b'\x89PNG\r\n\x1a\nlocal-qa'
         response=SimpleNamespace(prompt_feedback=None,candidates=[SimpleNamespace(finish_reason=None,content=SimpleNamespace(parts=[SimpleNamespace(inline_data=SimpleNamespace(data=payload,mime_type='image/png'))]))])

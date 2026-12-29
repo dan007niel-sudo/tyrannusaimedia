@@ -410,7 +410,8 @@ SYSTEM_INSTRUCTION_BRAINSTORM = """
 Du entwickelst drei klar verschiedene visuelle Metaphern für Wochenflyer der Schule von Tyrannus.
 Leite jede Idee aus der Bibelstelle und dem Thema ab. Meide Klischees. Wenn du eine historische Szene
 vorschlägst, halte Kleidung, Material und Umgebung plausibel. Das Briefing bestimmt die Bildsprache:
-fotografisch, Editorial oder Illustration. Wende nicht den Look eines anderen Modus an.
+filmisch, modernes Foto oder Illustration. Die Stilwahl bestimmt die Bildsprache, nicht die Epoche.
+Beachte die gewünschte historische oder heutige Umgebung und wende nicht den Look eines anderen Modus an.
 Finde jeweils ein Hauptmotiv und ruhigen Raum für den Titel. Keine Schrift oder Logos im Bild.
 Titel und Begründung auf Deutsch, die konkrete Bildbeschreibung auf Englisch.
 Eine Referenz dient nur als Hinweis für Stimmung, Komposition oder Stil, nicht als Vorlage für eine
@@ -835,8 +836,8 @@ async def api_brainstorm(req: BrainstormRequest, _: None = Depends(ensure_team_a
     ensure_client()
 
     style_context = {
-        "classic": "Fotografisch: glaubwürdige Szene mit kontrolliertem, natürlichem Licht.",
-        "modern": "Editorial: zeitgemäß fotografisch, reduzierte Komposition, Aufmerksamkeit auf Material und Form.",
+        "classic": "Filmisch: fotorealistische, atmosphärische Szene wie ein Filmstill mit natürlichem, motiviertem Licht.",
+        "modern": "Modernes Foto: fotorealistische Magazinfotografie, klare reduzierte Komposition, Aufmerksamkeit auf Material und Form; nicht zwingend eine heutige Szene.",
         "illustrated": "Illustrativ: eine klare Metapher in einer kohärenten Zeichnung, Druckgrafik oder Malerei; kein Fotolook.",
     }[req.styleMode]
     prompt = f"""

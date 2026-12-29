@@ -1,15 +1,15 @@
 """Image rules of the Tyrannus editor, independent from any model or API."""
 STYLE = {
     "classic": (
-        "Photorealistic documentary film still. Use a single motivated light direction, "
+        "Cinematic, photorealistic documentary film still. Use immersive framing, a single motivated light direction, "
         "natural shadow falloff and real material textures. If people are present, keep "
         "believable anatomy, hands and skin texture; avoid plastic retouching or exaggerated pores. "
-        "Use period-appropriate wardrobe and objects when the brief calls for a historic scene."
+        "Honor the requested historical or present-day setting; use period-appropriate wardrobe and objects for historical scenes."
     ),
     "modern": (
-        "Contemporary editorial photography, restrained and tactile. Use deliberate framing, "
+        "Modern editorial photographic art direction, restrained and tactile. Use clean, intentional framing with negative space, "
         "believable materials and light, with calm tonal contrast. If people are present, retain "
-        "natural proportions, skin, hands and expressions; no stock-photo gloss."
+        "natural proportions, skin, hands and expressions; no stock-photo gloss. The modern look describes photographic treatment, not the era: honor the requested historical or present-day setting."
     ),
     "illustrated": (
         "Intentional editorial illustration. Choose one coherent visual medium: drawn, printmaking "
